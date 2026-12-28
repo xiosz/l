@@ -127,7 +127,7 @@ index 55d0466..721f803 100644
          .foregroundStyle(.white)
          .animation(.snappy(duration: 0.18), value: speed)
 diff --git a/Awe/Feed/WatchScreen.swift b/Awe/Feed/WatchScreen.swift
-index f6e4ab7..de6238f 100644
+index f6e4ab7..9daf497 100644
 --- a/Awe/Feed/WatchScreen.swift
 +++ b/Awe/Feed/WatchScreen.swift
 @@ -218,7 +218,6 @@ struct WatchScreen: View {
@@ -151,7 +151,7 @@ index f6e4ab7..de6238f 100644
                }
                WatchTools(model: model, isMain: isMain, press: press, namesOnRight: press.center.x < width / 2,
                           room: hasStrip ? full - press.center.y - (isWide ? 0 : Self.barBottom(safe) + 54 - 10) : press.center.y, opensUp: !hasStrip, isOpen: $showsTools) { up in
-@@ -249,12 +248,21 @@ struct WatchScreen: View {
+@@ -249,13 +248,7 @@ struct WatchScreen: View {
                    if up, !isWide { showsPanel = false }
                }
                .position(press.center)
@@ -161,38 +161,23 @@ index f6e4ab7..de6238f 100644
 -                      .padding(.trailing, 14).padding(.top, safe.top + 2)
 -                      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
 -                      .transition(.opacity)
-+              // 横屏视频的全屏入口：放在右下工具条正上方，拇指顺手
-+              if isWideVideo, Orientation.shared.isSlab, !theater, !isClean, !showsPanel, !writes, sheetHeight <= 40, scrub == nil {
-+                  if fold == nil, !hasStrip {
-+                      let isBeside = (width - 460) / 2 > CornerButtons.size.width + 24
-+                      let bottom = full - Self.barBottom(safe) - (isBeside ? 0 : 54 + 12)
-+                      let stripTop = bottom - (isMain ? CornerButtons.size.height / 2 : CornerButtons.size.height)
-+                      theaterEntry
-+                          .position(x: width - (isBeside ? 20 : 12) - CornerButtons.size.width / 2, y: stripTop - 12 - 20)
-+                          .transition(.opacity)
-+                  } else {
-+                      theaterEntry
-+                          .padding(.trailing, 14).padding(.top, safe.top + 2)
-+                          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-+                          .transition(.opacity)
-+                  }
-               }
+-              }
++              theaterButton(width: width, full: full, safe: safe, theater: theater)
                // 全屏看时的退出，和底下那一条一起进出
                if theater {
-@@ -311,10 +319,8 @@ struct WatchScreen: View {
-         .onGeometryChange(for: Bool.self) { Self.isStrip(max($0.safeAreaInsets.leading, $0.safeAreaInsets.trailing)) } action: { hasStrip = $0; showsTools = false }
+                   Button { Orientation.shared.turn(landscape: false) } label: {
+@@ -312,9 +305,7 @@ struct WatchScreen: View {
          .toolbar {
              // 侧边最多两颗：私信有未读，一直看得见；别的都在工具里
--            if hasStrip, !isClean {
+             if hasStrip, !isClean {
 -                if isMain {
 -                    ToolbarItem(placement: .topBarTrailing) { Button("消息", systemImage: "bubble") { router.open(.messages) }.badge(router.allUnread) }
 -                } else {
-+            if hasStrip, !isClean, !theater {
 +                if !isMain {
                      ToolbarItem(placement: .topBarLeading) { Button("返回", systemImage: "chevron.backward", action: router.back) }
                  }
                  ToolbarItem(placement: .topBarTrailing) {
-@@ -518,7 +524,9 @@ struct WatchScreen: View {
+@@ -518,7 +509,28 @@ struct WatchScreen: View {
          Reactions.of(post).setLike(true, post, client: client, router: router)
      }
  
@@ -200,6 +185,25 @@ index f6e4ab7..de6238f 100644
 +    // MARK: 全屏观看
 +
 +    /// 横屏全屏入口那颗按钮（放在右下工具条上方）
++    /// 横屏视频的全屏入口：放在右下工具条正上方，拇指顺手
++    @ViewBuilder private func theaterButton(width: CGFloat, full: CGFloat, safe: EdgeInsets, theater: Bool) -> some View {
++        if isWideVideo, Orientation.shared.isSlab, !theater, !isClean, !showsPanel, !writes, sheetHeight <= 40, scrub == nil {
++            if fold == nil, !hasStrip {
++                let isBeside = (width - 460) / 2 > CornerButtons.size.width + 24
++                let bottom = full - Self.barBottom(safe) - (isBeside ? 0 : 54 + 12)
++                let stripTop = bottom - (isMain ? CornerButtons.size.height / 2 : CornerButtons.size.height)
++                theaterEntry
++                    .position(x: width - (isBeside ? 20 : 12) - CornerButtons.size.width / 2, y: stripTop - 12 - 20)
++                    .transition(.opacity)
++            } else {
++                theaterEntry
++                    .padding(.trailing, 14).padding(.top, safe.top + 2)
++                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
++                    .transition(.opacity)
++            }
++        }
++    }
++
      private var theaterEntry: some View {
          Button { showsTools = false; Orientation.shared.turn(landscape: true) } label: {
              Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
