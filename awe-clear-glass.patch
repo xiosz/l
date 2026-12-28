@@ -173,7 +173,7 @@ index c5e06bc..b2ee470 100644
  }
  
 diff --git a/Awe/Feed/PostPanel.swift b/Awe/Feed/PostPanel.swift
-index c10986c..d249f46 100644
+index c10986c..b361180 100644
 --- a/Awe/Feed/PostPanel.swift
 +++ b/Awe/Feed/PostPanel.swift
 @@ -374,14 +374,7 @@ private struct PostHeader: View {
@@ -192,6 +192,29 @@ index c10986c..d249f46 100644
              Text(r.comments > 0 ? "\(r.comments.short) 条评论" : "评论").font(.headline).padding(.top, 4)
          }
      }
+@@ -495,18 +488,10 @@ struct PictureViewer: View {
+ }
+ 
+ extension Date {
+-    /// 刚刚 / 5分钟前 / 3小时前 / 2天前 / 08-14 / 2024-08-14
++    /// 具体日期：12月28日 / 2025年12月28日，不再显示几天前
+     var relative: String {
+-        let s = Date.now.timeIntervalSince(self)
+-        switch s {
+-        case ..<60: return "刚刚"
+-        case ..<3600: return "\(Int(s / 60))分钟前"
+-        case ..<86400: return "\(Int(s / 3600))小时前"
+-        case ..<604800: return "\(Int(s / 86400))天前"
+-        default:
+-            let c = Calendar.current.dateComponents([.year, .month, .day], from: self)
+-            let day = String(format: "%02d-%02d", c.month ?? 1, c.day ?? 1)
+-            return c.year == Calendar.current.component(.year, from: .now) ? day : "\(c.year ?? 0)-\(day)"
+-        }
++        let c = Calendar.current.dateComponents([.year, .month, .day], from: self)
++        let day = "\(c.month ?? 1)月\(c.day ?? 1)日"
++        return c.year == Calendar.current.component(.year, from: .now) ? day : "\(c.year ?? 0)年\(day)"
+     }
+ }
 diff --git a/Awe/Feed/SpeedHold.swift b/Awe/Feed/SpeedHold.swift
 index 55d0466..b83724a 100644
 --- a/Awe/Feed/SpeedHold.swift
