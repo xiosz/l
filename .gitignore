@@ -1,0 +1,8 @@
+.DS_Store
+build/
+.build/
+.swiftpm/
+xcuserdata/
+# xcodegen 生成的
+*.xcodeproj/
+Awe/Info.plist

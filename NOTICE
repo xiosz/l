@@ -1,0 +1,46 @@
+Awe
+Copyright (C) 2026 huami1314
+https://github.com/huami1314/Awe
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License, version 3, as published by the
+Free Software Foundation.
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+AweCore is derived from DouDuo.
+
+DouDuo — https://github.com/81199000/DouDuo  (GPL-3.0)
+  Copyright (C) DouDuo contributors
+  Request signing, web bridge, login, comments, lists and streaming cache.
+
+DouyinTV — https://github.com/Amor5207/douyin-tv  (GPL-3.0)
+  a_bogus signer, SM3 hash, request-signature format, passport login and
+  device-trait parameter, used through DouDuo.
+
+province-city-china — https://github.com/uiwjs/province-city-china  (MIT)
+  Administrative division codes and names, used through DouDuo.
+
+MIT License
+
+Copyright (c) 2019 wabg
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

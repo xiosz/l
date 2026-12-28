@@ -1,0 +1,14 @@
+name: 问题反馈
+description: 闪退、卡住、显示不对
+body:
+  - type: input
+    id: env
+    attributes: { label: 版本和机型, placeholder: Awe 1.0，iPhone Duo，iOS 27.2 }
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes: { label: 怎么出现的, placeholder: 在哪个页面，点了什么，结果怎样。有录屏更好 }
+    validations: { required: true }
+  - type: textarea
+    id: log
+    attributes: { label: 诊断日志, description: 设置 → 导出诊断日志，拖进来就行 }

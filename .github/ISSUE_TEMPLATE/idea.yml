@@ -1,0 +1,7 @@
+name: 功能建议
+description: 想要什么功能
+body:
+  - type: textarea
+    id: what
+    attributes: { label: 想要什么 }
+    validations: { required: true }
