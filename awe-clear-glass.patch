@@ -511,6 +511,19 @@ index a0e744a..05d2be2 100644
      }
  }
  
+diff --git a/Awe/Live/LiveRoomScreen.swift b/Awe/Live/LiveRoomScreen.swift
+index 9b4b8ad..6198169 100644
+--- a/Awe/Live/LiveRoomScreen.swift
++++ b/Awe/Live/LiveRoomScreen.swift
+@@ -297,7 +297,7 @@ private struct LivePage: View {
+ 
+     @ViewBuilder private func audience(_ faces: Int) -> some View {
+         let viewers = chat.viewers.prefix(faces)
+-        let count = chat.online.map(\.short) ?? room.viewers
++        let count = chat.online.map { String($0) } ?? room.viewers
+         if !count.isEmpty {
+             HStack(spacing: 7) {
+                 if !viewers.isEmpty {
 diff --git a/Awe/Shared/Ambient.swift b/Awe/Shared/Ambient.swift
 index e61ffbe..58907ba 100644
 --- a/Awe/Shared/Ambient.swift
@@ -745,6 +758,83 @@ index f791360..95536e4 100644
      }
  }
  
+diff --git a/Packages/AweCore/Sources/AweCore/Bridge/DouyinBridge+Search.swift b/Packages/AweCore/Sources/AweCore/Bridge/DouyinBridge+Search.swift
+index 4508218..a38b189 100644
+--- a/Packages/AweCore/Sources/AweCore/Bridge/DouyinBridge+Search.swift
++++ b/Packages/AweCore/Sources/AweCore/Bridge/DouyinBridge+Search.swift
+@@ -156,7 +156,7 @@ extension DouyinBridge {
+       return { id: String(room.id_str || room.id || ''), webRid: String(o.web_rid || ''), title: room.title || '',
+         owner: o.nickname || '', avatar: first(o.avatar_thumb), cover: first(room.cover), ownerSec: o.sec_uid || null,
+         ownerUID: o.id_str || (o.id ? String(o.id) : null), ownerFollow: (o.follow_info && o.follow_info.follow_status) || 0,
+-        viewers: (room.stats && room.stats.user_count_str) || room.user_count_str || (room.user_count ? String(room.user_count) : ''),
++        viewers: (room.user_count ? String(room.user_count) : '') || (room.stats && room.stats.user_count ? String(room.stats.user_count) : '') || (room.user_count ? String(room.user_count) : '') || (room.stats && room.stats.user_count ? String(room.stats.user_count) : '') || (room.stats && room.stats.user_count_str) || room.user_count_str || '',
+         hls: su.hls_pull_url_map || {}, flv: compatibleLiveFLV(su), portrait: su.stream_orientation !== 2, def: su.default_resolution || null };
+     }).filter(x => x && x.id && (Object.keys(x.hls).length || Object.keys(x.flv).length));
+     return JSON.stringify({ status: r.s, code: d.status_code ?? null, msg: d.status_msg || null, diag: diag(r, d), items, cursor: nextCur(d), hasMore: !!d.has_more });
+diff --git a/Packages/AweCore/Sources/AweCore/Bridge/DouyinBridge.swift b/Packages/AweCore/Sources/AweCore/Bridge/DouyinBridge.swift
+index 99d4a91..dd4e410 100644
+--- a/Packages/AweCore/Sources/AweCore/Bridge/DouyinBridge.swift
++++ b/Packages/AweCore/Sources/AweCore/Bridge/DouyinBridge.swift
+@@ -1052,7 +1052,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
+       const room = it.room, su = room.stream_url || {}, o = room.owner || {};
+       return { id: String(room.id_str || room.id), webRid: String(it.web_rid || o.web_rid || ''), title: room.title || '',
+         owner: o.nickname || '', avatar: first(o.avatar_thumb), cover: first(room.cover), ownerSec: o.sec_uid || null, ownerUID: o.id_str || (o.id ? String(o.id) : null), ownerFollow: (o.follow_info && o.follow_info.follow_status) || 0,
+-        viewers: (room.stats && room.stats.user_count_str) || room.user_count_str || (room.user_count ? String(room.user_count) : ''),
++        viewers: (room.user_count ? String(room.user_count) : '') || (room.stats && room.stats.user_count ? String(room.stats.user_count) : '') || (room.user_count ? String(room.user_count) : '') || (room.stats && room.stats.user_count ? String(room.stats.user_count) : '') || (room.stats && room.stats.user_count_str) || room.user_count_str || '',
+         hls: su.hls_pull_url_map || {}, flv: compatibleLiveFLV(su), portrait: su.stream_orientation !== 2, def: su.default_resolution || null };
+     }).filter(x => Object.keys(x.hls).length > 0 || Object.keys(x.flv).length > 0);
+     return JSON.stringify({ status: r.s, items });
+@@ -1073,7 +1073,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
+       const room = it.data, su = room.stream_url || {}, o = room.owner || {};
+       return { id: String(room.id_str || room.id), webRid: String(it.web_rid || o.web_rid || ''), title: room.title || '',
+         owner: o.nickname || '', avatar: first(o.avatar_thumb), cover: first(room.cover), ownerSec: o.sec_uid || null, ownerUID: o.id_str || (o.id ? String(o.id) : null), ownerFollow: (o.follow_info && o.follow_info.follow_status) || 0,
+-        viewers: (room.stats && room.stats.user_count_str) || room.user_count_str || '',
++        viewers: (room.user_count ? String(room.user_count) : '') || (room.stats && room.stats.user_count ? String(room.stats.user_count) : '') || (room.stats && room.stats.user_count_str) || room.user_count_str || '',
+         hls: su.hls_pull_url_map || {}, flv: compatibleLiveFLV(su), portrait: su.stream_orientation !== 2, def: su.default_resolution || null };
+     }).filter(x => Object.keys(x.hls).length > 0 || Object.keys(x.flv).length > 0);
+     return JSON.stringify({ status: r.s, items });
+@@ -1349,7 +1349,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
+       if (!Object.keys(hls).length && !Object.keys(flv).length) return null;
+       const portrait = su.stream_orientation !== 2;
+       const cover = first(rd.cover) || first(o.avatar_large) || null;
+-      const viewers = (rd.stats && rd.stats.user_count_str) || rd.user_count_str || (rd.user_count ? String(rd.user_count) : '');
++      const viewers = (rd.user_count ? String(rd.user_count) : '') || (rd.stats && rd.stats.user_count ? String(rd.stats.user_count) : '') || (rd.stats && rd.stats.user_count_str) || rd.user_count_str || '';
+       // 标题：直播间标题为空 / 只是「xx正在直播」时，用卡片自带的文案（a.desc），再不行用「主播名 正在直播」
+       const generic = !rd.title || /正在直播$/.test(rd.title);
+       const liveTitle = (generic && a.desc) ? a.desc : (rd.title || a.desc || ((o.nickname || '') + ' 正在直播'));
+diff --git a/Packages/AweCore/Sources/AweCore/Bridge/FollowLiveLogic.swift b/Packages/AweCore/Sources/AweCore/Bridge/FollowLiveLogic.swift
+index 16ec37a..e2b218a 100644
+--- a/Packages/AweCore/Sources/AweCore/Bridge/FollowLiveLogic.swift
++++ b/Packages/AweCore/Sources/AweCore/Bridge/FollowLiveLogic.swift
+@@ -105,7 +105,7 @@ enum DYFollowLiveScripts {
+       const su = room.stream_url || {}, o = room.owner || {};
+       return { id: String(room.id_str || room.id || ''), webRid: String(roomRid || o.web_rid || ''), title: room.title || '',
+         owner: o.nickname || '', avatar: first(o.avatar_thumb), cover: first(room.cover), ownerSec: o.sec_uid || null, ownerUID: o.id_str || (o.id ? String(o.id) : null), ownerFollow: (o.follow_info && o.follow_info.follow_status) || 1,
+-        viewers: (room.stats && room.stats.user_count_str) || room.user_count_str || '',
++        viewers: (room.user_count ? String(room.user_count) : '') || (room.stats && room.stats.user_count ? String(room.stats.user_count) : '') || (room.stats && room.stats.user_count_str) || room.user_count_str || '',
+         hls: su.hls_pull_url_map || {}, flv: compatibleLiveFLV(su), portrait: su.stream_orientation !== 2, def: su.default_resolution || null };
+     };
+     const out = [];
+@@ -134,7 +134,7 @@ enum DYFollowLiveScripts {
+       const su = room.stream_url || {}, o = room.owner || {};
+       return { id: String(room.id_str || room.id || ''), webRid: String(roomRid || o.web_rid || ''), title: room.title || '',
+         owner: o.nickname || '', avatar: first(o.avatar_thumb), cover: first(room.cover), ownerSec: o.sec_uid || null, ownerUID: o.id_str || (o.id ? String(o.id) : null), ownerFollow: (o.follow_info && o.follow_info.follow_status) || 0,
+-        viewers: (room.stats && room.stats.user_count_str) || room.user_count_str || '',
++        viewers: (room.user_count ? String(room.user_count) : '') || (room.stats && room.stats.user_count ? String(room.stats.user_count) : '') || (room.stats && room.stats.user_count_str) || room.user_count_str || '',
+         hls: su.hls_pull_url_map || {}, flv: compatibleLiveFLV(su), portrait: su.stream_orientation !== 2, def: su.default_resolution || null };
+     };
+     if (!rm || rm.status !== 2) return JSON.stringify({ status: 200, items: [], stats: stats({ hasList: !!rm, list: rm ? 1 : 0, kept: 0, dropped: 1 }) });
+@@ -499,7 +499,9 @@ struct DYLiveEnterStreams: Equatable {
+             }
+         }
+         let stats = room["stats"] as? [String: Any]
+-        let viewers = (stats?["user_count_str"] as? String) ?? (room["user_count_str"] as? String)
++        // 精确到个：优先数字 user_count，「x万」的 user_count_str 只兜底
++        let exact = (room["user_count"] as? NSNumber)?.intValue ?? (stats?["user_count"] as? NSNumber)?.intValue
++        let viewers = exact.map { String($0) } ?? (stats?["user_count_str"] as? String) ?? (room["user_count_str"] as? String)
+         return DYLiveEnterStreams(id: id, flv: flv, hls: hls,
+                                   def: su["default_resolution"] as? String,
+                                   likeCount: (room["like_count"] as? NSNumber)?.intValue,
 diff --git a/Packages/AweCore/Sources/AweCore/Danmaku/DanmakuView.swift b/Packages/AweCore/Sources/AweCore/Danmaku/DanmakuView.swift
 index 2480f81..9dfee13 100644
 --- a/Packages/AweCore/Sources/AweCore/Danmaku/DanmakuView.swift
