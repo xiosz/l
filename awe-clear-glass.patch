@@ -35,7 +35,7 @@ index 94bf2fa..f1f0885 100644
          .animation(.smooth(duration: 0.2), value: isShown)
      }
 diff --git a/Awe/Feed/FeedCell.swift b/Awe/Feed/FeedCell.swift
-index ea7603a..278c840 100644
+index ea7603a..4cbce8c 100644
 --- a/Awe/Feed/FeedCell.swift
 +++ b/Awe/Feed/FeedCell.swift
 @@ -1,6 +1,5 @@
@@ -58,12 +58,22 @@ index ea7603a..278c840 100644
          video.show(nil)
          cover.load(p.isGallery ? nil : p.live?.cover ?? p.cover, pixels: 1280)
 -        ambient.show(p.poster)
-+        // 第一帧（cover）和视频同比例；没有第一帧才退回封面
-+        ambient.show(p.cover ?? p.poster, blur: 0.85)
++        // 氛围背景取视频封面，加模糊
++        ambient.show(p.poster ?? p.cover, blur: 0.85)
          gallery.isHidden = !p.isGallery
          gallery.show(p.isGallery ? p : nil)
          video.isHidden = p.isGallery
-@@ -294,7 +295,7 @@ final class FeedCell: UICollectionViewCell {
+@@ -133,7 +134,8 @@ final class FeedCell: UICollectionViewCell {
+         let clear = (spans ? r.minY - 100 : r.minY) > 320 ? r.width : min(r.width, bounds.width - systemRight - r.minX)
+         danmaku.frame = CGRect(x: r.minX, y: spans ? 0 : r.minY, width: clear, height: spans ? r.maxY : r.height)
+         danmaku.edge = spans ? r.minY : nil
+-        danmaku.topInset = (spans ? top : max(top - r.minY, 10)) + topGap
++        // 弹幕按抖音官方位置：顶部频道/搜索栏下方开始
++        danmaku.topInset = (spans ? top : max(safe.top + 56 - r.minY, 10)) + topGap
+         danmaku.fades = clear < r.width - 1
+         // 面板打开后画面很窄，弹幕只会挡住它
+         danmaku.alpha = r.width < 240 || isClean ? 0 : 1
+@@ -294,7 +296,7 @@ final class FeedCell: UICollectionViewCell {
          let size = Self.mediaSize(aspect: aspect, in: CGSize(width: stage.width + systemRight, height: stage.height), strip: systemRight, cropping: obstruction == 0)
          // 画面上下有留边时往上挪一点，不放正中间：上面留四成、下面留六成（给文案和玻璃条），和抖音一样
          let roomy = stage.height - size.height
@@ -73,10 +83,86 @@ index ea7603a..278c840 100644
          let midX = size.width > stage.width + 1 ? stage.midX + systemRight / 2 : stage.midX
          return CGRect(x: aside(midX - size.width / 2, size.width, in: stage), y: mid - size.height / 2, width: size.width, height: size.height)
 diff --git a/Awe/Feed/GlassBar.swift b/Awe/Feed/GlassBar.swift
-index c5e06bc..061d312 100644
+index c5e06bc..08a89c3 100644
 --- a/Awe/Feed/GlassBar.swift
 +++ b/Awe/Feed/GlassBar.swift
-@@ -196,7 +196,7 @@ struct PostMeta: View {
+@@ -32,6 +32,7 @@ struct GlassBar: View {
+     @State private var heart = CGRect.zero
+     @State private var axis: Axis?
+     @State private var width: CGFloat = 1
++    @State private var shares = false
+ 
+     private var canScrub: Bool { post.live == nil && !post.isGallery }
+     /// 正在横着拖，一张张翻图
+@@ -63,7 +64,6 @@ struct GlassBar: View {
+                     }
+                     .lineLimit(1)
+                     .frame(maxWidth: .infinity, alignment: .leading)
+-                    if canScrub { PlayedTime(clock: model.pool.clock).padding(.trailing, -6) }
+                     if canFlip { PageCount(clock: model.pool.clock).padding(.trailing, -6) }
+                     // 锁定的倍速要能点回正常，和能不能拖进度无关（短视频 canScrub=false 时也得有，否则锁了就回不去）
+                     if model.pool.rate != 1 {
+@@ -77,21 +77,19 @@ struct GlassBar: View {
+                         .accessibilityLabel("倍速 \(model.pool.rate.speed)").accessibilityHint("恢复正常速度")
+                     }
+                     if post.live == nil {
+-                        Button { if r.pokeLike(post, client: client, router: router) { burst(CGPoint(x: heart.midX, y: heart.minY - 14)) } } label: {
+-                            Image(systemName: r.isLiked ? "heart.fill" : "heart")
+-                                .font(.system(size: 22, weight: .medium))
+-                                .foregroundStyle(r.isLiked ? Color.brand : .white)
+-                                .contentTransition(.symbolEffect(.replace))
+-                                .symbolEffect(.bounce, options: .speed(1.6), value: r.pokes)
+-                                .frame(width: 48, height: 48)
+-                                .contentShape(.circle)
++                        // 点赞/收藏/分享从评论区移来，数据在图标下方；点赞与原玻璃条点赞合并为一个
++                        barAction(r.isLiked ? "heart.fill" : "heart", r.likes.short, "赞", tint: r.isLiked ? .brand : .white, bounce: r.pokes) {
++                            if r.pokeLike(post, client: client, router: router) { burst(CGPoint(x: heart.midX, y: heart.minY - 14)) }
+                         }
+-                        .buttonStyle(.plain)
+                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("watch")) } action: { heart = $0 }
+-                        .accessibilityLabel("赞")
+-                        .accessibilityValue(r.likes.short)
+-                        .accessibilityAddTraits(r.isLiked ? .isSelected : [])
++                        barAction(r.isCollected ? "star.fill" : "star", r.collects.short, "收藏", tint: r.isCollected ? .yellow : .white) {
++                            r.toggleCollect(post, client: client, router: router)
++                        }
++                        barAction("square.and.arrow.up", post.shares.short, "分享", tint: .white) { shares = true }
++                            .background(Color.clear.sheet(isPresented: $shares) { ShareSheet(post: post) })
+                     }
++                    // 视频进度时间移到最右侧
++                    if canScrub { PlayedTime(clock: model.pool.clock) }
+                 }
+                 .id(post.id)
+                 .transition(.blurReplace)
+@@ -117,6 +115,27 @@ struct GlassBar: View {
+         .accessibilityAction(named: "打开详情", open)
+     }
+ 
++    /// 图标+下方数据，比例收紧不重叠
++    private func barAction(_ symbol: String, _ text: String, _ name: String, tint: Color, bounce: Int = 0, _ run: @escaping () -> Void) -> some View {
++        Button(action: run) {
++            VStack(spacing: 1) {
++                Image(systemName: symbol)
++                    .font(.system(size: 19, weight: .medium))
++                    .foregroundStyle(tint)
++                    .contentTransition(.symbolEffect(.replace))
++                    .symbolEffect(.bounce, options: .speed(1.6), value: bounce)
++                    .frame(height: 24)
++                Text(text).font(.system(size: 9).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
++                    .foregroundStyle(.white.opacity(0.75)).contentTransition(.numericText())
++            }
++            .frame(width: 38, height: 48)
++            .contentShape(.rect)
++        }
++        .buttonStyle(.plain)
++        .accessibilityLabel(name)
++        .accessibilityValue(text)
++    }
++
+     @ViewBuilder private func cleanKeys(_ clean: Clean) -> some View {
+         let pool = model.pool
+         if clean.isZoomed {
+@@ -196,7 +215,7 @@ struct PostMeta: View {
  
      private var parts: [String] {
          if let live = post.live { return [live.viewers.isEmpty ? "直播中" : "\(live.viewers)人在看"] }
@@ -85,8 +171,28 @@ index c5e06bc..061d312 100644
      }
  }
  
+diff --git a/Awe/Feed/PostPanel.swift b/Awe/Feed/PostPanel.swift
+index c10986c..d249f46 100644
+--- a/Awe/Feed/PostPanel.swift
++++ b/Awe/Feed/PostPanel.swift
+@@ -374,14 +374,7 @@ private struct PostHeader: View {
+             }
+             .padding(.trailing, strip > 40 ? strip - 20 : 0)
+             if !post.caption.isEmpty { PanelCaption(text: post.caption).id(post.id).padding(.trailing, strip > 40 ? strip - 20 : 0) }
+-            HStack(spacing: 0) {
+-                action(r.isLiked ? "heart.fill" : "heart", r.likes.short, "赞", tint: r.isLiked ? .brand : nil, bounce: r.pokes) { r.pokeLike(post, client: client, router: router) }
+-                action(r.isCollected ? "star.fill" : "star", r.collects.short, "收藏", tint: r.isCollected ? .yellow : nil) { r.toggleCollect(post, client: client, router: router) }
+-                Button { shares = true } label: { label("square.and.arrow.up", post.shares.short, nil) }.buttonStyle(.plain).accessibilityLabel("分享")
+-                    .background(Color.clear.sheet(isPresented: $shares) { ShareSheet(post: post) })
+-                MoreMenu(post: post, model: model, openSettings: openSettings) { label("ellipsis", nil, nil) }
+-            }
+-            .padding(.horizontal, -4)
++            // 点赞/收藏/分享已移到主页面进度条；更多里的互动已移到工具条
+             Text(r.comments > 0 ? "\(r.comments.short) 条评论" : "评论").font(.headline).padding(.top, 4)
+         }
+     }
 diff --git a/Awe/Feed/SpeedHold.swift b/Awe/Feed/SpeedHold.swift
-index 55d0466..721f803 100644
+index 55d0466..44f959d 100644
 --- a/Awe/Feed/SpeedHold.swift
 +++ b/Awe/Feed/SpeedHold.swift
 @@ -3,7 +3,7 @@ import AweCore
@@ -94,11 +200,11 @@ index 55d0466..721f803 100644
  
  /// 看视频时长按画面：两边是倍速，中间出轮盘。
 -/// - 左右各 30%：按住 2 倍，左右滑换挡，往下滑锁定，松手后保持这个速度。
-+/// - 左右各 30%：按住 2 倍，左右滑换挡，松手恢复原速（不锁定）。
++/// - 左右各 30%：按住 2 倍，上下滑换挡（上滑减速、下滑加速），松手恢复原速（不锁定）。
  /// - 中间 40%：按住冒出轮盘，往一个方向滑高亮那颗，松手执行；松在中间就收起。
  /// 识别器装在整个画面外层，压在文案或玻璃条上也算。
  struct SpeedHold: UIGestureRecognizerRepresentable {
-@@ -60,10 +60,6 @@ struct SpeedHold: UIGestureRecognizerRepresentable {
+@@ -60,11 +60,7 @@ struct SpeedHold: UIGestureRecognizerRepresentable {
              switch c.mode {
              case .wheel: wheel.moved(at)
              case .speed:
@@ -106,9 +212,11 @@ index 55d0466..721f803 100644
 -                if down != locks { locks = down; c.hit.impactOccurred(intensity: 0.7) }
 -                // 往下锁的时候手会歪，挡位不再跟着变
 -                guard !down else { return }
-                 let steps = Float(((at.x - c.origin.x) / Self.gear).rounded(.towardZero))
+-                let steps = Float(((at.x - c.origin.x) / Self.gear).rounded(.towardZero))
++                let steps = Float(((at.y - c.origin.y) / Self.gear).rounded(.towardZero))
                  let speed = min(max(2 + steps * 0.25, Self.range.lowerBound), Self.range.upperBound)
                  if speed != pool.boost { pool.boost = speed; c.tick.selectionChanged(); c.tick.prepare() }
+             case .none: break
 @@ -73,7 +69,6 @@ struct SpeedHold: UIGestureRecognizerRepresentable {
              switch c.mode {
              case .wheel: wheel.ended()
@@ -122,12 +230,12 @@ index 55d0466..721f803 100644
                  .frame(width: 20)
              Text(speed.speed).font(.title3.weight(.semibold)).monospacedDigit().contentTransition(.numericText(value: Double(speed)))
 -            Text(locks ? "松手后保持" : "左右换挡，下滑锁定").font(.footnote).foregroundStyle(.white.opacity(0.65)).contentTransition(.opacity)
-+            Text("左右换挡").font(.footnote).foregroundStyle(.white.opacity(0.65)).contentTransition(.opacity)
++            Text("上下滑换挡").font(.footnote).foregroundStyle(.white.opacity(0.65)).contentTransition(.opacity)
          }
          .foregroundStyle(.white)
          .animation(.snappy(duration: 0.18), value: speed)
 diff --git a/Awe/Feed/WatchScreen.swift b/Awe/Feed/WatchScreen.swift
-index f6e4ab7..8187ba0 100644
+index f6e4ab7..f8708b7 100644
 --- a/Awe/Feed/WatchScreen.swift
 +++ b/Awe/Feed/WatchScreen.swift
 @@ -218,7 +218,6 @@ struct WatchScreen: View {
@@ -187,7 +295,7 @@ index f6e4ab7..8187ba0 100644
 +    /// 横屏全屏入口那颗按钮（放在右下工具条上方）
 +    /// 横屏视频的全屏入口：放在右下工具条正上方，拇指顺手
 +    @ViewBuilder private func theaterButton(width: CGFloat, full: CGFloat, safe: EdgeInsets, theater: Bool, folded: Bool) -> some View {
-+        if isWideVideo, Orientation.shared.isSlab, !theater, !isClean, !showsPanel, !writes, sheetHeight <= 40, scrub == nil {
++        if isWideVideo, Orientation.shared.isSlab, !theater, !isClean, !showsPanel, !writes, sheetHeight <= 40, scrub == nil, !showsTools, !isToolsUp {
 +            if !folded, !hasStrip {
 +                let isBeside = (width - 460) / 2 > CornerButtons.size.width + 24
 +                let bottom = full - Self.barBottom(safe) - (isBeside ? 0 : 54 + 12)
@@ -208,10 +316,18 @@ index f6e4ab7..8187ba0 100644
          Button { showsTools = false; Orientation.shared.turn(landscape: true) } label: {
              Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
 diff --git a/Awe/Feed/WatchTools.swift b/Awe/Feed/WatchTools.swift
-index a0e744a..cd2d6e7 100644
+index a0e744a..2e7d59f 100644
 --- a/Awe/Feed/WatchTools.swift
 +++ b/Awe/Feed/WatchTools.swift
-@@ -20,12 +20,13 @@ struct WatchTools: View {
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-3.0-only
+ import AweCore
+ import SwiftUI
++import UIKit
+ 
+ /// 看视频时角上那颗按钮里的工具：搜索，和这条作品的播放设置
+ struct WatchTools: View {
+@@ -20,22 +21,35 @@ struct WatchTools: View {
  
      private var items: [ToolItem] {
          let search = ToolItem(title: "搜索", symbol: "magnifyingglass", action: .run { router.open(.search) })
@@ -226,6 +342,34 @@ index a0e744a..cd2d6e7 100644
          guard let post = model.current, post.live == nil else { return head + [settings] }
  
          let tools = PostTools(post: post, model: model, client: client, router: router)
+-        if post.isGallery {
+-            return head + [
+-                    ToolItem(title: "保存", symbol: "square.and.arrow.down", action: .run(tools.save)),
+-                    ToolItem(title: "不感兴趣", symbol: "hand.thumbsdown", action: .run(tools.dislike)), settings]
++        // 评论区「更多」里的互动移到工具条：清晰度、倍速、保存、不感兴趣
++        var more: [ToolItem] = []
++        if !post.isGallery {
++            if !post.qualities.isEmpty {
++                more.append(ToolItem(title: "清晰度", symbol: "sparkles.tv", action: .menu {
++                    ([.auto] + post.qualities).map { q in
++                        UIAction(title: q.title, state: (model.pool.clock.pendingQuality ?? model.pool.clock.quality) == q ? .on : .off) { _ in model.pool.setQuality(q) }
++                    }
++                }))
++            }
++            more.append(ToolItem(title: "倍速", symbol: "gauge.with.dots.needle.67percent", action: .menu {
++                tools.rates.map { rate in
++                    UIAction(title: rate == 1 ? "正常" : rate.speed, state: model.pool.rate == rate ? .on : .off) { _ in model.pool.rate = rate }
++                }
++            }))
+         }
+-        // 视频的那些（听抖音、倍速、清晰度、保存、不感兴趣）挪到长按画面的轮盘里了，工具只留导航
+-        return head + [settings]
++        more += [ToolItem(title: "保存", symbol: "square.and.arrow.down", action: .run(tools.save)),
++                 ToolItem(title: "不感兴趣", symbol: "hand.thumbsdown", action: .run(tools.dislike))]
++        return head + more + [settings]
+     }
+ }
+ 
 diff --git a/Awe/Shared/Ambient.swift b/Awe/Shared/Ambient.swift
 index e61ffbe..58907ba 100644
 --- a/Awe/Shared/Ambient.swift
@@ -289,9 +433,20 @@ index e61ffbe..58907ba 100644
                  "inputRVector": CIVector(x: gain * keep, y: 0, z: 0, w: 0),
                  "inputGVector": CIVector(x: 0, y: gain * keep, z: 0, w: 0),
 diff --git a/Awe/Shared/ToolStrip.swift b/Awe/Shared/ToolStrip.swift
-index f791360..2ce47e4 100644
+index f791360..a79b422 100644
 --- a/Awe/Shared/ToolStrip.swift
 +++ b/Awe/Shared/ToolStrip.swift
+@@ -77,8 +77,8 @@ struct ToolStrip: View {
+     /// 按住选中的是菜单，松手后由它自己弹出来
+     @State private var menu: String?
+ 
+-    private static let width: CGFloat = 48
+-    private var cellHeight: CGFloat { min(46, (room - Self.drop - 14) / CGFloat(max(items.count, 1))) }
++    private static let width: CGFloat = 56
++    private var cellHeight: CGFloat { min(54, (room - Self.drop - 14) / CGFloat(max(items.count, 1))) }
+     /// 从按钮中心到第一格上沿
+     private static let drop: CGFloat = 36
+     private var height: CGFloat { CGFloat(items.count) * cellHeight + 2 }
 @@ -116,7 +116,7 @@ struct ToolStrip: View {
                  if let target { Circle().fill(.white).frame(width: 38, height: 38).offset(y: CGFloat(target) * cellHeight + (cellHeight - 38) / 2 + 1) }
              }
@@ -301,6 +456,34 @@ index f791360..2ce47e4 100644
      }
  
      @ViewBuilder private func cell(_ item: ToolItem, isTarget: Bool) -> some View {
+@@ -133,9 +133,11 @@ struct ToolStrip: View {
+     }
+ 
+     private func glyph(_ item: ToolItem, _ isTarget: Bool) -> some View {
+-        Group {
+-            if let text = item.text { Text(text).font(.system(size: 13, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 4) }
+-            else { Image(systemName: item.symbol).font(.system(size: 17, weight: .medium)) }
++        // 图标统一 17 号，下方带功能标题
++        VStack(spacing: 2) {
++            if let text = item.text { Text(text).font(.system(size: 13, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 4).frame(height: 20) }
++            else { Image(systemName: item.symbol).font(.system(size: 17, weight: .medium)).frame(height: 20) }
++            Text(item.title).font(.system(size: 9, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
+         }
+         .overlay(alignment: .topTrailing) { if item.hasNews { NewsDot().offset(x: 3, y: -4) } }
+         .foregroundStyle(isTarget ? .black : .white)
+diff --git a/Packages/AweCore/Sources/AweCore/Danmaku/DanmakuView.swift b/Packages/AweCore/Sources/AweCore/Danmaku/DanmakuView.swift
+index 2480f81..9dfee13 100644
+--- a/Packages/AweCore/Sources/AweCore/Danmaku/DanmakuView.swift
++++ b/Packages/AweCore/Sources/AweCore/Danmaku/DanmakuView.swift
+@@ -105,7 +105,7 @@ public final class DanmakuView: UIView {
+     public override func layoutSubviews() {
+         super.layoutSubviews()
+         // 设了几行就几行，只是最多占到六成高
+-        lanes = min(wantLanes, max(Int((bounds.height * 0.6 - topInset) / Self.laneHeight), 0))
++        lanes = min(wantLanes, max(Int((bounds.height * 0.34 - topInset) / Self.laneHeight), 0))
+         var top = topInset
+         if let edge {
+             // 画面上方有黑边：弹幕排在黑边下部、紧挨画面上沿往上排（不贴顶，离顶部胶囊远点）
 diff --git a/Packages/AweCore/Sources/AweCore/Media/DYStreamCache.swift b/Packages/AweCore/Sources/AweCore/Media/DYStreamCache.swift
 index 496fc88..0aa98d6 100644
 --- a/Packages/AweCore/Sources/AweCore/Media/DYStreamCache.swift
