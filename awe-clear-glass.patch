@@ -634,11 +634,90 @@ index a0e744a..05d2be2 100644
      }
  }
  
+diff --git a/Awe/Live/LiveChatList.swift b/Awe/Live/LiveChatList.swift
+index 539192e..a3b0c75 100644
+--- a/Awe/Live/LiveChatList.swift
++++ b/Awe/Live/LiveChatList.swift
+@@ -19,7 +19,7 @@ struct LiveChatList: View {
+         VStack(alignment: .leading, spacing: 5) {
+             ScrollView {
+                 VStack(alignment: .leading, spacing: 5) {
+-                    ForEach(held ?? chat.messages) { m in
++                    ForEach((held ?? chat.messages).filter { $0.kind != .gift }) { m in
+                         LiveLine(message: m).transition(.move(edge: .bottom).combined(with: .opacity))
+                     }
+                 }
+@@ -65,7 +65,7 @@ struct LiveChatList: View {
+ }
+ 
+ /// 一条聊天：牌子、名字、内容，垫一层很淡的底，浅色画面上也看得清
+-private struct LiveLine: View {
++struct LiveLine: View {
+     let message: LiveChat.Message
+     /// 抖音直播间里名字的浅蓝
+     static let nameColor = Color(red: 0.6, green: 0.89, blue: 1)
+@@ -99,7 +99,7 @@ private extension View {
+ }
+ 
+ /// 礼物图、大表情、牌子：透明底，没下来之前不占灰块
+-private struct LiveImage: View {
++struct LiveImage: View {
+     let url: URL
+     @State private var image: UIImage?
+     var body: some View {
+@@ -132,3 +132,29 @@ struct FlyingChat: UIViewRepresentable {
+         override func layoutSubviews() { super.layoutSubviews(); lines.frame = CGRect(x: 0, y: 0, width: bounds.width - right, height: bounds.height) }
+     }
+ }
++
++/// 送礼独立区：画面下方、消息区上方，最新两条上下排（参考抖音直播间）
++struct LiveGiftStrip: View {
++    let chat: LiveChat
++    var body: some View {
++        let gifts = Array(chat.messages.filter { $0.kind == .gift }.suffix(2))
++        if !gifts.isEmpty {
++            VStack(alignment: .leading, spacing: 6) {
++                ForEach(gifts) { m in
++                    HStack(spacing: 6) {
++                        Text(m.name).foregroundStyle(LiveLine.nameColor).lineLimit(1)
++                        Text(m.text).lineLimit(1)
++                        if let u = m.image { LiveImage(url: u).frame(width: 26, height: 26) }
++                        if m.count > 1 { Text("×\(m.count)").fontWeight(.semibold).monospacedDigit().contentTransition(.numericText()) }
++                    }
++                    .font(.subheadline)
++                    .foregroundStyle(.white)
++                    .padding(.horizontal, 12).padding(.vertical, 7)
++                    .background(LinearGradient(colors: [.brand.opacity(0.55), .black.opacity(0.36)], startPoint: .leading, endPoint: .trailing), in: .capsule)
++                    .transition(.move(edge: .leading).combined(with: .opacity))
++                }
++            }
++            .animation(.smooth(duration: 0.3), value: gifts.last?.id)
++        }
++    }
++}
 diff --git a/Awe/Live/LiveRoomScreen.swift b/Awe/Live/LiveRoomScreen.swift
-index 9b4b8ad..6198169 100644
+index 9b4b8ad..14cb93f 100644
 --- a/Awe/Live/LiveRoomScreen.swift
 +++ b/Awe/Live/LiveRoomScreen.swift
-@@ -297,7 +297,7 @@ private struct LivePage: View {
+@@ -100,6 +100,7 @@ private struct LivePage: View {
+     @State private var hearts = Hearts()
+     @State private var lastLike = Date.distantPast
+     @State private var heartButton = CGRect.zero
++    @State private var page = UUID()
+ 
+     /// 画面和各块内容放哪儿
+     private struct Plan {
+@@ -193,7 +194,8 @@ private struct LivePage: View {
+             guard isCurrent, client.session == .signedIn else { return }
+             isFollowed = await client.isFollowing(room.owner)
+         }
+-        .onDisappear { player.close(); chat.close() }
++        .onAppear { Orientation.shared.allowLandscape(true, for: page) }
++        .onDisappear { Orientation.shared.allowLandscape(false, for: page); player.close(); chat.close() }
+         .onChange(of: client.generation) { if isCurrent { chat.reload() } }
+         // 打开多任务切换器时先停住，回来接着放最新的画面；退到后台就断开，回来重新连
+         .onChange(of: phase) { old, new in
+@@ -297,7 +299,7 @@ private struct LivePage: View {
  
      @ViewBuilder private func audience(_ faces: Int) -> some View {
          let viewers = chat.viewers.prefix(faces)
@@ -647,6 +726,27 @@ index 9b4b8ad..6198169 100644
          if !count.isEmpty {
              HStack(spacing: 7) {
                  if !viewers.isEmpty {
+@@ -323,6 +325,8 @@ private struct LivePage: View {
+ 
+     private func talk(_ p: Plan) -> some View {
+         VStack(alignment: .leading, spacing: 10) {
++            // 上下两个区域：上送礼独立区，下消息区（消息区不含送礼）
++            LiveGiftStrip(chat: chat)
+             if !flies {
+                 LiveChatList(chat: chat).gesture(taps).frame(minWidth: 0, maxWidth: 420, minHeight: writes ? 130 : 0, maxHeight: .infinity, alignment: .bottomLeading)
+                     // 竖屏时右边留一条，不把人全盖住
+@@ -362,6 +366,11 @@ private struct LivePage: View {
+                 .modifier(Round())
+             ShareLink(item: room.webURL, subject: Text(room.owner.name), message: Text(room.title)) { Label("分享", systemImage: "arrowshape.turn.up.right.fill") }
+                 .modifier(Round())
++            // 横屏模式：点一下横过来，再点竖回去；横屏单击清屏/显示交互
++            Button(box.width > box.height ? "竖屏" : "横屏", systemImage: "rectangle.landscape.rotate") {
++                Orientation.shared.turn(landscape: box.width <= box.height)
++            }
++            .modifier(Round())
+             Menu("更多", systemImage: "ellipsis") {
+                 Button("清屏", systemImage: "rectangle") { withAnimation(.smooth(duration: 0.25)) { isClear = true } }
+                 Toggle("飞行弹幕", systemImage: "text.line.first.and.arrowtriangle.forward", isOn: $flies)
 diff --git a/Awe/Shared/Ambient.swift b/Awe/Shared/Ambient.swift
 index e61ffbe..58907ba 100644
 --- a/Awe/Shared/Ambient.swift
