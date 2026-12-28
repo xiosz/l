@@ -35,10 +35,53 @@ index 94bf2fa..f1f0885 100644
          .animation(.smooth(duration: 0.2), value: isShown)
      }
 diff --git a/Awe/Feed/FeedCell.swift b/Awe/Feed/FeedCell.swift
-index 415b1ad..9d193a1 100644
+index 415b1ad..5b50fb3 100644
 --- a/Awe/Feed/FeedCell.swift
 +++ b/Awe/Feed/FeedCell.swift
-@@ -293,7 +293,7 @@ final class FeedCell: UICollectionViewCell {
+@@ -1,4 +1,5 @@
+ // SPDX-License-Identifier: GPL-3.0-only
++import AVFoundation
+ import AweCore
+ import CoreImage
+ import SwiftUI
+@@ -14,6 +15,9 @@ final class FeedCell: UICollectionViewCell {
+     /// 双指放大的是这一层，画面和图集都在里面
+     private let zoomer = UIView()
+     private let ambient = AmbientView()
++    /// 动态氛围背景：同一播放器再出一层，铺满放大、压暗模糊，垫在画面后面
++    private let ambientVideo = AVPlayerLayer()
++    private let ambientShade = UIView()
+     let gallery = GalleryView()
+     private let pauseMark = UIImageView(image: UIImage(systemName: "play.fill"))
+     private(set) var post: Post?
+@@ -46,7 +50,15 @@ final class FeedCell: UICollectionViewCell {
+         [cover, video].forEach(canvas.addSubview)
+         card.addSubview(canvas)
+         [card, gallery].forEach(zoomer.addSubview)
++        ambientVideo.videoGravity = .resizeAspectFill
++        ambientVideo.opacity = 0.6
++        if let blur = CIFilter(name: "CIGaussianBlur", parameters: [kCIInputRadiusKey: 60]) { ambientVideo.filters = [blur] }
++        ambientShade.backgroundColor = UIColor.black.withAlphaComponent(0.35)
++        ambientShade.isUserInteractionEnabled = false
+         [ambient, zoomer, danmaku, pauseMark].forEach(contentView.addSubview)
++        contentView.layer.insertSublayer(ambientVideo, above: ambient.layer)
++        contentView.insertSubview(ambientShade, aboveSubview: ambient)
++        video.onPlayer = { [weak self] p in self?.ambientVideo.player = p }
+         video.isUserInteractionEnabled = false
+         pauseMark.tintColor = .white.withAlphaComponent(0.85)
+         pauseMark.preferredSymbolConfiguration = .init(pointSize: 54, weight: .semibold)
+@@ -102,6 +114,10 @@ final class FeedCell: UICollectionViewCell {
+     override func layoutSubviews() {
+         super.layoutSubviews()
+         ambient.frame = bounds
++        CATransaction.begin(); CATransaction.setDisableActions(true)
++        ambientVideo.frame = bounds.insetBy(dx: -80, dy: -80)
++        CATransaction.commit()
++        ambientShade.frame = bounds
+         zoomer.bounds = bounds
+         zoomer.center = CGPoint(x: bounds.midX, y: bounds.midY)
+         let stage = stageRect
+@@ -293,7 +309,7 @@ final class FeedCell: UICollectionViewCell {
          let size = Self.mediaSize(aspect: aspect, in: CGSize(width: stage.width + systemRight, height: stage.height), strip: systemRight, cropping: obstruction == 0)
          // 画面上下有留边时往上挪一点，不放正中间：上面留四成、下面留六成（给文案和玻璃条），和抖音一样
          let roomy = stage.height - size.height
@@ -101,6 +144,25 @@ index 55d0466..721f803 100644
          }
          .foregroundStyle(.white)
          .animation(.snappy(duration: 0.18), value: speed)
+diff --git a/Awe/Feed/VideoView.swift b/Awe/Feed/VideoView.swift
+index 9d35f5b..2c97300 100644
+--- a/Awe/Feed/VideoView.swift
++++ b/Awe/Feed/VideoView.swift
+@@ -10,11 +10,14 @@ final class VideoView: UIView, PlayerSurface {
+     /// 现在显示的那一层，小窗要跟着它
+     var current: AVPlayerLayer? { layers.last }
+     var onSwap: (() -> Void)?
++    /// 氛围背景跟着同一播放器走
++    var onPlayer: ((AVPlayer?) -> Void)?
+     var gravity: AVLayerVideoGravity = .resizeAspect {
+         didSet { if gravity != oldValue { layers.forEach { $0.videoGravity = gravity } } }
+     }
+ 
+     func show(_ player: AVPlayer?) {
++        onPlayer?(player)
+         guard let player else {
+             ready = nil
+             // 画面层只有一份，可能已经给了别的页
 diff --git a/Awe/Feed/WatchScreen.swift b/Awe/Feed/WatchScreen.swift
 index 7ee6395..b3ad7b5 100644
 --- a/Awe/Feed/WatchScreen.swift
