@@ -729,7 +729,7 @@ index 539192e..7e317e8 100644
 +    }
 +}
 diff --git a/Awe/Live/LiveRoomScreen.swift b/Awe/Live/LiveRoomScreen.swift
-index 9b4b8ad..d58f1b2 100644
+index 9b4b8ad..88f036c 100644
 --- a/Awe/Live/LiveRoomScreen.swift
 +++ b/Awe/Live/LiveRoomScreen.swift
 @@ -100,6 +100,7 @@ private struct LivePage: View {
@@ -795,15 +795,15 @@ index 9b4b8ad..d58f1b2 100644
          if !count.isEmpty {
              HStack(spacing: 7) {
                  if !viewers.isEmpty {
-@@ -328,6 +335,8 @@ private struct LivePage: View {
-                     // 竖屏时右边留一条，不把人全盖住
-                     .padding(.trailing, p.talk.width > 330 && fold == nil && p.media.maxY > p.talk.minY ? p.talk.width * 0.18 : 0)
-             }
-+            // 上下两个区域：上消息区（不含送礼），下送礼独立区
+@@ -323,6 +330,8 @@ private struct LivePage: View {
+ 
+     private func talk(_ p: Plan) -> some View {
+         VStack(alignment: .leading, spacing: 10) {
++            // 送礼弹幕紧贴直播画面下方，其下是消息区
 +            LiveGiftStrip(chat: chat)
-             Group { if writes, isCurrent {
-                 DanmakuBar(placeholder: "说点什么") { try await chat.send($0) } close: { withAnimation(.smooth(duration: 0.3)) { writes = false } }
-                     .transition(.blurReplace)
+             if !flies {
+                 LiveChatList(chat: chat).gesture(taps).frame(minWidth: 0, maxWidth: 420, minHeight: writes ? 130 : 0, maxHeight: .infinity, alignment: .bottomLeading)
+                     // 竖屏时右边留一条，不把人全盖住
 @@ -362,6 +371,11 @@ private struct LivePage: View {
                  .modifier(Round())
              ShareLink(item: room.webURL, subject: Text(room.owner.name), message: Text(room.title)) { Label("分享", systemImage: "arrowshape.turn.up.right.fill") }
