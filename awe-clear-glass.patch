@@ -1113,7 +1113,7 @@ index 2480f81..9dfee13 100644
          if let edge {
              // 画面上方有黑边：弹幕排在黑边下部、紧挨画面上沿往上排（不贴顶，离顶部胶囊远点）
 diff --git a/Packages/AweCore/Sources/AweCore/Live/DYLiveIM.swift b/Packages/AweCore/Sources/AweCore/Live/DYLiveIM.swift
-index 71a858a..7084856 100644
+index 71a858a..bfdd91f 100644
 --- a/Packages/AweCore/Sources/AweCore/Live/DYLiveIM.swift
 +++ b/Packages/AweCore/Sources/AweCore/Live/DYLiveIM.swift
 @@ -101,13 +101,15 @@ struct DYLiveRoomStats: Equatable {
@@ -1161,34 +1161,6 @@ index 71a858a..7084856 100644
      /// 用户的徽章（field 21，repeated Image；图里 3 高 4 宽）。最多 3 个，跟官方一样排在昵称前
      static func badges(_ user: DYLivePB.Fields?) -> [DYLiveBadge] {
          guard let user else { return [] }
-@@ -238,10 +257,27 @@ enum DYLiveIM {
-         case "WebcastControlMessage":
-             return p.int(2) == 3 ? DYLiveIMEvent(id: id, kind: .ended, user: "", text: "直播已结束") : nil
-         default:
-+            // PK 调试：连麦对战类消息把所有数字字段倒出来，校准分数在哪个字段
-+            if method.contains("Battle") || method.contains("LinkMic") || method.contains("Armies") {
-+                return DYLiveRoomStats(pkDebug: method + "\n" + dump(p, path: "", depth: 0).joined(separator: " "))
-+            }
-             return nil
-         }
-     }
- 
-+    static func dump(_ p: DYLivePB.Fields, path: String, depth: Int) -> [String] {
-+        guard depth < 4 else { return [] }
-+        var out: [String] = []
-+        for n in p.keys.sorted() where !(depth == 0 && n == 1) {
-+            for v in p[n] ?? [] {
-+                let here = path.isEmpty ? "\(n)" : "\(path).\(n)"
-+                if let i = v.int { if i < 1_000_000_000_000 { out.append("\(here)=\(i)") } }
-+                else if let d = v.data, let sub = DYLivePB.decode(d) { out += dump(sub, path: here, depth: depth + 1) }
-+            }
-+        }
-+        return Array(out.prefix(80))
-+    }
-+
-     /// 进场 / 点赞不进聊天列表，只留最新一条当滚动提示
-     static func split(_ events: [DYLiveIMEvent]) -> (list: [DYLiveIMEvent], ticker: DYLiveIMEvent?) {
-         let passing: (DYLiveIMEvent) -> Bool = { $0.kind == .member || $0.kind == .like }
 diff --git a/Packages/AweCore/Sources/AweCore/Media/DYStreamCache.swift b/Packages/AweCore/Sources/AweCore/Media/DYStreamCache.swift
 index 496fc88..0aa98d6 100644
 --- a/Packages/AweCore/Sources/AweCore/Media/DYStreamCache.swift
