@@ -236,10 +236,60 @@ index 55d0466..44f959d 100644
          .foregroundStyle(.white)
          .animation(.snappy(duration: 0.18), value: speed)
 diff --git a/Awe/Feed/WatchScreen.swift b/Awe/Feed/WatchScreen.swift
-index f6e4ab7..f8708b7 100644
+index f6e4ab7..a670372 100644
 --- a/Awe/Feed/WatchScreen.swift
 +++ b/Awe/Feed/WatchScreen.swift
-@@ -218,7 +218,6 @@ struct WatchScreen: View {
+@@ -31,6 +31,10 @@ struct WatchScreen: View {
+     @State private var captionHit = CGRect.zero
+     /// 工具条点开了；它正放着，按住的时候也算
+     @State private var showsTools = false
++    /// 横屏交互层：单击显示，5 秒无操作隐藏
++    @State private var theaterUI = false
++    @State private var isTheater = false
++    @State private var theaterIdle: Task<Void, Never>?
+     @State private var isToolsUp = false
+     @State private var press = ToolPress()
+     /// 系统把工具栏放在侧边（Duo 外屏、内屏横着）。没有侧栏时按钮放右下角
+@@ -70,7 +74,7 @@ struct WatchScreen: View {
+             let isWide = !theater && (geo.size.width >= 744 || (geo.size.width >= 640 && geo.size.width > geo.size.height))
+             // 全屏看的时候底下那一条只在暂停、倍速、拖进度时出来，接着放就收走
+             let isPaused = model.pool.clock.isPaused, isLive = model.current?.live != nil
+-            let hidesBar = theater && !isClean && !isLive && !isPaused && scrub == nil && model.pool.boost == nil
++            let hidesBar = theater && !theaterUI && !isClean && !isLive && !isPaused && scrub == nil && model.pool.boost == nil
+             // 已经横着就一直放开，翻到竖屏视频也不会突然转回去
+             let turns = isFront && !router.showsLogin && (theater || isWideVideo && !showsPanel && !writes)
+             // 只有右边多出来的才是 Duo 的竖排系统栏，画面要让开；直板机横过来两边一样宽，画面照整块屏居中
+@@ -111,7 +115,7 @@ struct WatchScreen: View {
+                     let strip = media > box.width - rail + 1 ? 0 : rail
+                     VStack(spacing: 12) {
+                         // 面板开着、正在拖进度时让画面干净
+-                        let hidesText = isClean || theater || docks || scrub != nil || writes || post.live != nil
++                        let hidesText = isClean || (theater && !theaterUI) || docks || scrub != nil || writes || post.live != nil
+                         if !hidesText, !post.isGallery {
+                             DanmakuSwitch(write: write).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.bottom, -14).transition(.opacity)
+                         }
+@@ -128,9 +132,8 @@ struct WatchScreen: View {
+                                 .matchedTransitionSource(id: "panel", in: glass)
+                                 .transition(.blurReplace)
+                         } else {
+-                            GlassBar(post: post, model: model, isCompact: theater && !isLive, clean: clean, locksSpeed: locksSpeed, scrub: $scrub, burst: { hearts.pop(at: $0, size: 40) }) {
+-                                // 横着没有地方放评论
+-                                guard !theater || isLive else { return }
++                            GlassBar(post: post, model: model, isCompact: false, clean: clean, locksSpeed: locksSpeed, scrub: $scrub, burst: { hearts.pop(at: $0, size: 40) }) {
++                                guard !isLive else { return }
+                                 opened(post)
+                                 // 面板还没长出来，玻璃条就先淡掉
+                                 if post.live == nil { sheetHeight = full * Self.panelFraction }
+@@ -143,7 +146,7 @@ struct WatchScreen: View {
+                     .animation(.smooth(duration: 0.25), value: post.id)
+                     .animation(.smooth(duration: 0.2), value: scrub == nil)
+                         // 竖屏视频两边空着的时候，玻璃条收在画面里面
+-                        .frame(maxWidth: isWide ? docks ? Self.sideWidth : 340 : barWidth(media, in: box.width - strip), alignment: .leading)
++                        .frame(maxWidth: theater ? 680 : isWide ? docks ? Self.sideWidth : 340 : barWidth(media, in: box.width - strip), alignment: .leading)
+                         .padding(.horizontal, 12)
+                         // 系统栏在左边时，面板要让开它；胶囊矮，碰不到
+                         .padding(.leading, docks ? safe.leading : 0)
+@@ -218,7 +221,6 @@ struct WatchScreen: View {
                    HStack(spacing: 10) {
                        ChannelBar(isSwiping: isSwiping)
                        Spacer(minLength: 8)
@@ -247,7 +297,12 @@ index f6e4ab7..f8708b7 100644
                        Button { router.open(.search) } label: {
                            Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
                                .frame(width: 40, height: 40).contentShape(.circle)
-@@ -238,9 +237,9 @@ struct WatchScreen: View {
+@@ -234,13 +236,13 @@ struct WatchScreen: View {
+                   StreamFlash(stream: router.stream, isSwiping: isSwiping)
+                       .position(x: (width - safe.trailing + safe.leading) / 2, y: press.barY)
+               }
+-              if !hasStrip, !isClean, !theater {
++              if !hasStrip, !isClean, !theater || theaterUI {
                    // 胶囊旁边放得下就和它齐平，放不下就在它上面；桌面那样立着时在上半屏的画面角上
                    let isBeside = (width - 460) / 2 > CornerButtons.size.width + 24
                    let bottom = fold.map { $0.first.maxY - 20 } ?? full - Self.barBottom(safe) - (isBeside ? 0 : 54 + 12)
@@ -260,7 +315,7 @@ index f6e4ab7..f8708b7 100644
                }
                WatchTools(model: model, isMain: isMain, press: press, namesOnRight: press.center.x < width / 2,
                           room: hasStrip ? full - press.center.y - (isWide ? 0 : Self.barBottom(safe) + 54 - 10) : press.center.y, opensUp: !hasStrip, isOpen: $showsTools) { up in
-@@ -249,13 +248,7 @@ struct WatchScreen: View {
+@@ -249,13 +251,7 @@ struct WatchScreen: View {
                    if up, !isWide { showsPanel = false }
                }
                .position(press.center)
@@ -275,7 +330,24 @@ index f6e4ab7..f8708b7 100644
                // 全屏看时的退出，和底下那一条一起进出
                if theater {
                    Button { Orientation.shared.turn(landscape: false) } label: {
-@@ -312,9 +305,7 @@ struct WatchScreen: View {
+@@ -265,13 +261,14 @@ struct WatchScreen: View {
+                           .glassEffect(.regular.tint(.black.opacity(0.12)), in: .circle)
+                   }
+                   .buttonStyle(.plain).accessibilityLabel("退出全屏")
+-                  .opacity(!isClean && (isPaused || isLive) ? 1 : 0)
+-                  .animation(.smooth(duration: 0.35), value: !isClean && (isPaused || isLive))
++                  .opacity(!isClean && (theaterUI || isPaused || isLive) ? 1 : 0)
++                  .animation(.smooth(duration: 0.35), value: !isClean && (theaterUI || isPaused || isLive))
+                   .position(x: safe.leading + 12 + 22, y: safe.top + 12 + 22)
+               }
+             }
+             // 转屏、折叠以后按钮换了地方
+             .onChange(of: geo.frame(in: .global)) { showsTools = false }
++            .onChange(of: theater) { _, on in isTheater = on; if on { showTheaterUI() } else { theaterUI = false; theaterIdle?.cancel() } }
+             .onChange(of: turns) { _, on in Orientation.shared.allowLandscape(on, for: page) }
+             .onChange(of: fold != nil) { _, on in if on { isClean = false } }
+             .coordinateSpace(.named("watch"))
+@@ -312,9 +309,7 @@ struct WatchScreen: View {
          .toolbar {
              // 侧边最多两颗：私信有未读，一直看得见；别的都在工具里
              if hasStrip, !isClean {
@@ -286,11 +358,43 @@ index f6e4ab7..f8708b7 100644
                      ToolbarItem(placement: .topBarLeading) { Button("返回", systemImage: "chevron.backward", action: router.back) }
                  }
                  ToolbarItem(placement: .topBarTrailing) {
-@@ -518,7 +509,28 @@ struct WatchScreen: View {
-         Reactions.of(post).setLike(true, post, client: client, router: router)
+@@ -500,8 +495,19 @@ struct WatchScreen: View {
+         withAnimation(.smooth(duration: 0.3)) { writes = true }
      }
  
--    /// 「全屏观看」：频道栏旁边和单独看时共用
++    /// 横屏单击显示竖屏交互层，5 秒无操作自动隐藏
++    private func showTheaterUI() {
++        withAnimation(.smooth(duration: 0.25)) { theaterUI = true }
++        theaterIdle?.cancel()
++        theaterIdle = Task { @MainActor in
++            try? await Task.sleep(for: .seconds(5))
++            if !Task.isCancelled, !showsTools { withAnimation(.smooth(duration: 0.35)) { theaterUI = false } }
++        }
++    }
++
+     private func tapped(_ post: Post, at point: CGPoint) -> Bool {
+         if showsTools { showsTools = false; return true }
++        if isTheater { showTheaterUI(); return true }
+         if isClean { return false }
+         if writes { withAnimation(.smooth(duration: 0.3)) { writes = false }; return true }
+         if showsPanel { withAnimation(.smooth(duration: 0.4)) { showsPanel = false }; return true }
+@@ -510,15 +516,36 @@ struct WatchScreen: View {
+         return false
+     }
+ 
++    /// 双击：横屏暂停/继续；竖屏打开评论区（不再双击点赞）
+     private func like(_ post: Post, at point: CGPoint) {
+-        guard post.live == nil else { return }
+-        guard client.session == .signedIn else { router.showsLogin = true; return }
+-        hearts.pop(at: point)
+-        Hearts.buzz()
+-        Reactions.of(post).setLike(true, post, client: client, router: router)
++        if isTheater { model.pool.togglePause(); showTheaterUI(); return }
++        guard post.live == nil, !showsPanel else { return }
++        opened(post)
++        sheetHeight = 600
++    }
++
 +    // MARK: 全屏观看
 +
 +    /// 横屏全屏入口那颗按钮（放在右下工具条上方）
@@ -311,13 +415,14 @@ index f6e4ab7..f8708b7 100644
 +                    .transition(.opacity)
 +            }
 +        }
-+    }
-+
+     }
+ 
+-    /// 「全屏观看」：频道栏旁边和单独看时共用
      private var theaterEntry: some View {
          Button { showsTools = false; Orientation.shared.turn(landscape: true) } label: {
              Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
 diff --git a/Awe/Feed/WatchTools.swift b/Awe/Feed/WatchTools.swift
-index a0e744a..2e7d59f 100644
+index a0e744a..05d2be2 100644
 --- a/Awe/Feed/WatchTools.swift
 +++ b/Awe/Feed/WatchTools.swift
 @@ -1,6 +1,7 @@
@@ -328,7 +433,7 @@ index a0e744a..2e7d59f 100644
  
  /// 看视频时角上那颗按钮里的工具：搜索，和这条作品的播放设置
  struct WatchTools: View {
-@@ -20,22 +21,35 @@ struct WatchTools: View {
+@@ -20,22 +21,36 @@ struct WatchTools: View {
  
      private var items: [ToolItem] {
          let search = ToolItem(title: "搜索", symbol: "magnifyingglass", action: .run { router.open(.search) })
@@ -365,6 +470,7 @@ index a0e744a..2e7d59f 100644
          }
 -        // 视频的那些（听抖音、倍速、清晰度、保存、不感兴趣）挪到长按画面的轮盘里了，工具只留导航
 -        return head + [settings]
++        more.append(ToolItem(title: "听抖音", symbol: "headphones", action: .run { isMain ? router.listen(router.stream) : router.listen(model) }))
 +        more += [ToolItem(title: "保存", symbol: "square.and.arrow.down", action: .run(tools.save)),
 +                 ToolItem(title: "不感兴趣", symbol: "hand.thumbsdown", action: .run(tools.dislike))]
 +        return head + more + [settings]
@@ -434,10 +540,10 @@ index e61ffbe..58907ba 100644
                  "inputRVector": CIVector(x: gain * keep, y: 0, z: 0, w: 0),
                  "inputGVector": CIVector(x: 0, y: gain * keep, z: 0, w: 0),
 diff --git a/Awe/Shared/ToolStrip.swift b/Awe/Shared/ToolStrip.swift
-index f791360..b7a74b1 100644
+index f791360..95536e4 100644
 --- a/Awe/Shared/ToolStrip.swift
 +++ b/Awe/Shared/ToolStrip.swift
-@@ -65,58 +65,63 @@ final class ToolPress {
+@@ -65,58 +65,73 @@ final class ToolPress {
  struct ToolStrip: View {
      let items: [ToolItem]
      let press: ToolPress
@@ -452,14 +558,23 @@ index f791360..b7a74b1 100644
      var onShow: (Bool) -> Void = { _ in }
 -    /// 按住选中的是菜单，松手后由它自己弹出来
      @State private var menu: String?
--
++    @State private var idle: Task<Void, Never>?
++    /// 自定义顺序（长按拖动排序，持久化）
++    @State private var order: [String] = UserDefaults.standard.stringArray(forKey: "tool.order") ?? []
++    @State private var dragging: String?
++    @State private var dragOffset = CGSize.zero
++    private var sorted: [ToolItem] {
++        items.sorted { a, b in
++            let ia = order.firstIndex(of: a.title) ?? Int.max, ib = order.firstIndex(of: b.title) ?? Int.max
++            return ia == ib ? (items.firstIndex { $0.title == a.title } ?? 0) < (items.firstIndex { $0.title == b.title } ?? 0) : ia < ib
++        }
++    }
+ 
 -    private static let width: CGFloat = 48
 -    private var cellHeight: CGFloat { min(46, (room - Self.drop - 14) / CGFloat(max(items.count, 1))) }
 -    /// 从按钮中心到第一格上沿
 -    private static let drop: CGFloat = 36
 -    private var height: CGFloat { CGFloat(items.count) * cellHeight + 2 }
-+    @State private var idle: Task<Void, Never>?
-+
 +    /// 气泡弹窗：3 列九宫格，跟随系统液态玻璃
 +    private static let cols = 3
 +    private static let cellW: CGFloat = 68, cellH: CGFloat = 58, drop: CGFloat = 36
@@ -517,7 +632,7 @@ index f791360..b7a74b1 100644
 +
 +    private var bubble: some View {
 +        LazyVGrid(columns: Array(repeating: GridItem(.fixed(Self.cellW), spacing: 0), count: Self.cols), spacing: 0) {
-+            ForEach(Array(items.enumerated()), id: \.element.id) { i, item in cell(item, isTarget: target == i) }
++            ForEach(Array(sorted.enumerated()), id: \.element.id) { i, item in cell(item, isTarget: target == i) }
 +        }
 +        .padding(8)
 +        .frame(width: width, height: height)
@@ -525,12 +640,29 @@ index f791360..b7a74b1 100644
      }
  
      @ViewBuilder private func cell(_ item: ToolItem, isTarget: Bool) -> some View {
-@@ -127,38 +132,33 @@ struct ToolStrip: View {
+@@ -127,38 +142,50 @@ struct ToolStrip: View {
                  glyph(item, isTarget).overlay { MenuButton(name: item.title, make: make, opens: Binding(get: { menu == item.id }, set: { if !$0 { menu = nil } })) { isOpen = false } }
              }
          }
 -        // 按住的时候触摸归上面的按钮
          .allowsHitTesting(isOpen)
++        .offset(dragging == item.title ? dragOffset : .zero)
++        .zIndex(dragging == item.title ? 1 : 0)
++        .gesture(DragGesture(minimumDistance: 18).onChanged { v in
++            guard isOpen else { return }
++            dragging = item.title; dragOffset = v.translation; armIdle()
++        }.onEnded { v in
++            defer { dragging = nil; dragOffset = .zero }
++            guard isOpen else { return }
++            var titles = sorted.map(\.title)
++            guard let from = titles.firstIndex(of: item.title) else { return }
++            let col = min(max((from % Self.cols) + Int((v.translation.width / Self.cellW).rounded()), 0), Self.cols - 1)
++            let row = min(max((from / Self.cols) + Int((v.translation.height / Self.cellH).rounded()), 0), rows - 1)
++            let to = min(row * Self.cols + col, titles.count - 1)
++            titles.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
++            order = titles
++            UserDefaults.standard.set(titles, forKey: "tool.order")
++        })
          .accessibilityLabel(item.title)
      }
  
