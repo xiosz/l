@@ -6,3 +6,5 @@ xcuserdata/
 # xcodegen 生成的
 *.xcodeproj/
 Awe/Info.plist
+
+# retrigger build 2026-12-28
