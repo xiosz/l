@@ -134,7 +134,7 @@ index 94bf2fa..f1f0885 100644
          .animation(.smooth(duration: 0.2), value: isShown)
      }
 diff --git a/Awe/Feed/FeedCell.swift b/Awe/Feed/FeedCell.swift
-index ea7603a..e7cd7cc 100644
+index ea7603a..e9d02fd 100644
 --- a/Awe/Feed/FeedCell.swift
 +++ b/Awe/Feed/FeedCell.swift
 @@ -1,6 +1,5 @@
@@ -176,15 +176,6 @@ index ea7603a..e7cd7cc 100644
          danmaku.fades = clear < r.width - 1
          // 面板打开后画面很窄，弹幕只会挡住它
          danmaku.alpha = r.width < 240 || isClean ? 0 : 1
-@@ -294,7 +296,7 @@ final class FeedCell: UICollectionViewCell {
-         let size = Self.mediaSize(aspect: aspect, in: CGSize(width: stage.width + systemRight, height: stage.height), strip: systemRight, cropping: obstruction == 0)
-         // 画面上下有留边时往上挪一点，不放正中间：上面留四成、下面留六成（给文案和玻璃条），和抖音一样
-         let roomy = stage.height - size.height
--        let mid = obstruction == 0 && roomy > 40 ? stage.minY + size.height / 2 + roomy * 0.4 : stage.midY
-+        let mid = stage.midY
-         // 比系统栏左边还宽的，按整块屏居中
-         let midX = size.width > stage.width + 1 ? stage.midX + systemRight / 2 : stage.midX
-         return CGRect(x: aside(midX - size.width / 2, size.width, in: stage), y: mid - size.height / 2, width: size.width, height: size.height)
 diff --git a/Awe/Feed/GlassBar.swift b/Awe/Feed/GlassBar.swift
 index c5e06bc..b2ee470 100644
 --- a/Awe/Feed/GlassBar.swift
