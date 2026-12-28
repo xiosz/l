@@ -1,0 +1,121 @@
+diff --git a/lara/views/tweaks/SystemColor.swift b/lara/views/tweaks/SystemColor.swift
+index 95c730c..eee2225 100644
+--- a/lara/views/tweaks/SystemColor.swift
++++ b/lara/views/tweaks/SystemColor.swift
+@@ -185,7 +185,7 @@ struct SystemColor: View {
+                             .frame(width: 40)
+                             
+                             VStack(alignment: .leading) {
+-                                Text(e.name)
++                                Text(L(e.name))
+                                     .font(.caption)
+                                     .bold()
+                                 
+diff --git a/lara/views/tweaks/VarCleanView.swift b/lara/views/tweaks/VarCleanView.swift
+index 95ff080..f90d1bc 100644
+--- a/lara/views/tweaks/VarCleanView.swift
++++ b/lara/views/tweaks/VarCleanView.swift
+@@ -70,7 +70,7 @@ struct VarCleanView: View {
+                                 HStack(spacing: 12) {
+                                     Text(item.issymlink ? "🔗" : (item.isdir ? "🗂️" : "📄"))
+                                     VStack(alignment: .leading, spacing: 2) {
+-                                        Text(item.name)
++                                        Text(L(item.name))
+                                             .foregroundColor(.primary)
+                                         Text(item.path)
+                                             .font(.caption)
+diff --git a/lara/views/tweaks/cyanide/tools/DaemonManagerView.swift b/lara/views/tweaks/cyanide/tools/DaemonManagerView.swift
+index a8c1e3a..5596fac 100644
+--- a/lara/views/tweaks/cyanide/tools/DaemonManagerView.swift
++++ b/lara/views/tweaks/cyanide/tools/DaemonManagerView.swift
+@@ -157,9 +157,9 @@ struct DaemonGroupRow: View {
+             Image(systemName: group.symbol)
+                 .frame(width: 26)
+             VStack(alignment: .leading, spacing: 2) {
+-                Text(group.title)
++                Text(L(group.title))
+                     .font(.headline)
+-                Text(group.summary)
++                Text(L(group.summary))
+                     .font(.caption)
+                     .foregroundColor(.secondary)
+                     .lineLimit(2)
+diff --git a/lara/views/tweaks/cyanide/tools/HiddenSettingsView.swift b/lara/views/tweaks/cyanide/tools/HiddenSettingsView.swift
+index 3bedeaf..eb7c47b 100644
+--- a/lara/views/tweaks/cyanide/tools/HiddenSettingsView.swift
++++ b/lara/views/tweaks/cyanide/tools/HiddenSettingsView.swift
+@@ -96,7 +96,7 @@ struct HiddenSettingsView: View {
+                         set: { on in setValue(pref, on: on) }
+                     )) {
+                         VStack(alignment: .leading, spacing: 2) {
+-                            Text(pref.title)
++                            Text(L(pref.title))
+                             Text(L(pref.detail))
+                                 .font(.caption)
+                                 .foregroundColor(.secondary)
+diff --git a/lara/views/tweaks/systemtweaks/PreferenceTweaksView.swift b/lara/views/tweaks/systemtweaks/PreferenceTweaksView.swift
+index 3c00d2a..8cc8a30 100644
+--- a/lara/views/tweaks/systemtweaks/PreferenceTweaksView.swift
++++ b/lara/views/tweaks/systemtweaks/PreferenceTweaksView.swift
+@@ -74,7 +74,7 @@ struct PreferenceTweaksView: View {
+     var body: some View {
+         List {
+             Section {
+-                Text(intro)
++                Text(L(intro))
+                     .font(.caption)
+                     .foregroundColor(.secondary)
+             }
+@@ -115,7 +115,7 @@ struct PreferenceTweaksView: View {
+                         }
+                     } label: {
+                         HStack {
+-                            Label(entry.group, systemImage: icon(for: entry.group))
++                            Label(L(entry.group), systemImage: icon(for: entry.group))
+                                 .font(.headline)
+                             Spacer()
+                             if trimmedQuery.isEmpty {
+@@ -127,7 +127,7 @@ struct PreferenceTweaksView: View {
+                     }
+                 } footer: {
+                     if let footer = footerText(for: entry.group) {
+-                        Text(footer)
++                        Text(L(footer))
+                     }
+                 }
+             }
+@@ -145,7 +145,7 @@ struct PreferenceTweaksView: View {
+                 }
+             }
+         }
+-        .navigationTitle(navigationTitle)
++        .navigationTitle(L(navigationTitle))
+         .searchable(
+             text: $query,
+             placement: .navigationBarDrawer(displayMode: .always),
+@@ -191,7 +191,7 @@ struct PreferenceTweaksView: View {
+                 Button("OK", role: .cancel) {}
+             }
+         } message: {
+-            Text(model.status ?? "")
++            Text(localizedStatus(model.status ?? ""))
+         }
+         .alert("Restore original preferences?", isPresented: $confirmRestore) {
+             Button("Cancel", role: .cancel) {}
+@@ -206,13 +206,13 @@ struct PreferenceTweaksView: View {
+     @ViewBuilder
+     private func tweakLabel(_ tweak: PreferenceTweak) -> some View {
+         VStack(alignment: .leading, spacing: 2) {
+-            Text(tweak.title)
+-            Text(tweak.detail)
++            Text(L(tweak.title))
++            Text(L(tweak.detail))
+                 .font(.caption)
+                 .foregroundColor(.secondary)
+                 .fixedSize(horizontal: false, vertical: true)
+             if let note = tweak.note {
+-                Text(note)
++                Text(L(note))
+                     .font(.caption2)
+                     .foregroundColor(.orange)
+                     .fixedSize(horizontal: false, vertical: true)

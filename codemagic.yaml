@@ -1,18 +1,26 @@
 workflows:
-  awe-ipa:
-    name: Awe unsigned IPA
+  lara-zh-ipa:
+    name: lara-f2 zh-Hans IPA
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
       xcode: 27.2
-    cache:
-      cache_paths:
-        - build/cache
     scripts:
-      - name: Install XcodeGen
-        script: brew install xcodegen
+      - name: Clone upstream and apply zh patch
+        script: |
+          git clone --depth 1 --branch v1.0.40 https://github.com/Ping-2o/lara-f2 upstream
+          cd upstream
+          git apply ../lara-zh.patch
+          cp ../Localizable.strings lara/zh-Hans.lproj/Localizable.strings
+          cp ../LaraRecipes.json ../LaraInk.json lara/classes/tweaks/RecipeLoader/
+      - name: Install tools
+        script: brew install ldid xcpretty || true
       - name: Build unsigned IPA
-        script: sh scripts/build-ipa.sh && cp build/Awe.ipa build/Awe.zip
+        script: |
+          cd upstream
+          sh scripts/build_ipa.sh
+          cp build/lara.ipa ../lara.ipa
+          cp build/lara.ipa ../lara.zip
     artifacts:
-      - build/Awe.ipa
-      - build/Awe.zip
+      - lara.ipa
+      - lara.zip

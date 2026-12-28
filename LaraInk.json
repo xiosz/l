@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "id": "example.ink",
+  "name": "墨色",
+  "author": "LaraKit",
+  "summary": "黑白图标配蓝色点缀。",
+  "params": [
+    "@param:switch|grayscale|黑白|true",
+    "@param:color|accent|墨色 color|#4262DB"
+  ]
+}

@@ -1,0 +1,22 @@
+[
+  {
+    "version": 1, "id": "lara.shapes", "name": "图标形状", "author": "lara-f2",
+    "summary": "调整圆角、大小和标签。",
+    "params": ["@param:slider|radius|圆角半径|27", "@param:slider|scale|图标缩放|1", "@param:switch|hideLabels|隐藏标签|false"]
+  },
+  {
+    "version": 1, "id": "lara.palette", "name": "调色板", "author": "lara-f2",
+    "summary": "更改加载器色调和外观。",
+    "params": ["@param:color|accent|强调色|#CC416A", "@param:switch|dark|使用深色模式|true"]
+  },
+  {
+    "version": 1, "id": "lara.grid", "name": "布局", "author": "lara-f2",
+    "summary": "设置网格列数和紧凑行。",
+    "params": ["@param:slider|columns|每行图标数|5", "@param:switch|compact|紧凑加载器|true"]
+  },
+  {
+    "version": 1, "id": "lara.bounce", "name": "图标弹跳", "author": "lara-f2",
+    "summary": "点按图标时播放动画。",
+    "params": ["@param:switch|bounce|点按弹跳|true"]
+  }
+]
