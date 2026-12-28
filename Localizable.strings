@@ -3,6 +3,7 @@
 "%@ failed: %@" = "%@ 失败：%@";
 "%@ saved." = "%@ 已保存。";
 "%@ succeeded." = "%@ 成功。";
+"%d digits" = "%d 位";
 "%d imported" = "已导入 %d 个";
 "%d of %d update daemons blocked." = "已阻止 %d / %d 个更新守护进程。";
 "(not loaded)" = "（未加载）";
@@ -2689,6 +2690,8 @@
 "iOS 16 Warning" = "iOS 16 警告";
 "iOS 16 tip: Open Control Center after tapping Initialize RemoteCall. This significantly improves the success rate and speed." = "iOS 16 提示：点击“初始化 RemoteCall”后打开控制中心。这可显著提高成功率和速度。";
 "iOS 6 Theme" = "iOS 6 主题";
+"iOS stops checking for and downloading updates. Same switch as OTA Updates." = "iOS 将停止检查和下载更新。与 OTA 更新是同一个开关。";
+"iOS stops lowering performance when the device gets warm." = "设备发热时 iOS 将不再降低性能。";
 "iPad Dock" = "iPad 程序坞";
 "iPad Dock (App Library)" = "iPad 程序坞（App 资源库）";
 "iPad Dock enabled for this session." = "iPad 程序坞已为本次会话启用。";
