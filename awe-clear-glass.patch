@@ -338,7 +338,7 @@ index 55d0466..b83724a 100644
          .foregroundStyle(.white)
          .animation(.snappy(duration: 0.18), value: speed)
 diff --git a/Awe/Feed/WatchScreen.swift b/Awe/Feed/WatchScreen.swift
-index f6e4ab7..ca5b126 100644
+index f6e4ab7..27f6d91 100644
 --- a/Awe/Feed/WatchScreen.swift
 +++ b/Awe/Feed/WatchScreen.swift
 @@ -31,6 +31,10 @@ struct WatchScreen: View {
@@ -497,7 +497,20 @@ index f6e4ab7..ca5b126 100644
                      ToolbarItem(placement: .topBarLeading) { Button("返回", systemImage: "chevron.backward", action: router.back) }
                  }
                  ToolbarItem(placement: .topBarTrailing) {
-@@ -500,8 +518,24 @@ struct WatchScreen: View {
+@@ -338,7 +356,11 @@ struct WatchScreen: View {
+             // 换了一条流
+             showsPanel = false; showsTools = false; writes = false; readsAll = false; scrub = nil; isClean = false
+         }
+-        .onChange(of: isFront) { _, front in if !front { showsPanel = false; showsTools = false; writes = false } }
++        .onChange(of: isFront) { _, front in
++            if !front { showsPanel = false; showsTools = false; writes = false }
++            // 从作者主页返回时复位，避免底栏被滑动/面板状态藏住
++            else { isSwiping = false; sheetHeight = 0; showsPanel = false }
++        }
+         .onChange(of: model.current?.id) { writes = false; readsAll = false; showsTools = false; isZoomed = false }
+         .onChange(of: showsPanel) { _, on in if on { showsTools = false } else { closePanel() } }
+     }
+@@ -500,8 +522,24 @@ struct WatchScreen: View {
          withAnimation(.smooth(duration: 0.3)) { writes = true }
      }
  
@@ -522,7 +535,7 @@ index f6e4ab7..ca5b126 100644
          if isClean { return false }
          if writes { withAnimation(.smooth(duration: 0.3)) { writes = false }; return true }
          if showsPanel { withAnimation(.smooth(duration: 0.4)) { showsPanel = false }; return true }
-@@ -510,15 +544,36 @@ struct WatchScreen: View {
+@@ -510,15 +548,36 @@ struct WatchScreen: View {
          return false
      }
  
