@@ -729,7 +729,7 @@ index 539192e..7e317e8 100644
 +    }
 +}
 diff --git a/Awe/Live/LiveRoomScreen.swift b/Awe/Live/LiveRoomScreen.swift
-index 9b4b8ad..93da200 100644
+index 9b4b8ad..35a4a01 100644
 --- a/Awe/Live/LiveRoomScreen.swift
 +++ b/Awe/Live/LiveRoomScreen.swift
 @@ -100,6 +100,7 @@ private struct LivePage: View {
@@ -750,7 +750,16 @@ index 9b4b8ad..93da200 100644
          var media = CGRect(x: stage.midX - size.width / 2, y: stage.midY - size.height / 2, width: size.width, height: size.height)
          // 状态栏收起来以后，内屏四边都能用；外屏右上角有摄像头孔，只有顶上那行要让。横着拿的普通 iPhone 两边照让
          let isRoomy = min(box.width, box.height) > 600, isUpright = box.height > box.width
-@@ -152,7 +154,9 @@ private struct LivePage: View {
+@@ -125,6 +127,8 @@ private struct LivePage: View {
+         let right = isRoomy || isUpright ? 12 : max(safe.trailing, 12)
+         let foot = safe.bottom > 60 ? safe.bottom + 8 : max(safe.bottom - 12, 12)
+         let bar = CGRect(x: left, y: top, width: box.width - left - (isRoomy ? 12 : max(safe.trailing, 12)), height: 44)
++        // 画面顶部与原版齐平：作者栏下方开始，不居中留白
++        if size.height < stage.height * 0.85 { media.origin.y = bar.maxY + 12 }
+         // 键盘出来后从底往上至少留这么高，不够就往画面上叠
+         func talk(x: CGFloat, y: CGFloat, width: CGFloat) -> CGRect {
+             let y = max(min(y, box.height - foot - 190), top + 52)
+@@ -152,7 +156,9 @@ private struct LivePage: View {
              return Plan(media: media, top: bar, talk: talk(x: left, y: y, width: box.width - left - right))
          }
          let isWide = box.width > box.height
@@ -761,7 +770,7 @@ index 9b4b8ad..93da200 100644
          return Plan(media: media, top: bar, talk: talk(x: left, y: y, width: isWide ? 320 : box.width - left - right), splitsActions: isWide, edge: box.width - right)
      }
  
-@@ -193,7 +197,8 @@ private struct LivePage: View {
+@@ -193,7 +199,8 @@ private struct LivePage: View {
              guard isCurrent, client.session == .signedIn else { return }
              isFollowed = await client.isFollowing(room.owner)
          }
@@ -771,7 +780,7 @@ index 9b4b8ad..93da200 100644
          .onChange(of: client.generation) { if isCurrent { chat.reload() } }
          // 打开多任务切换器时先停住，回来接着放最新的画面；退到后台就断开，回来重新连
          .onChange(of: phase) { old, new in
-@@ -297,7 +302,7 @@ private struct LivePage: View {
+@@ -297,7 +304,7 @@ private struct LivePage: View {
  
      @ViewBuilder private func audience(_ faces: Int) -> some View {
          let viewers = chat.viewers.prefix(faces)
@@ -780,7 +789,7 @@ index 9b4b8ad..93da200 100644
          if !count.isEmpty {
              HStack(spacing: 7) {
                  if !viewers.isEmpty {
-@@ -328,6 +333,8 @@ private struct LivePage: View {
+@@ -328,6 +335,8 @@ private struct LivePage: View {
                      // 竖屏时右边留一条，不把人全盖住
                      .padding(.trailing, p.talk.width > 330 && fold == nil && p.media.maxY > p.talk.minY ? p.talk.width * 0.18 : 0)
              }
@@ -789,7 +798,7 @@ index 9b4b8ad..93da200 100644
              Group { if writes, isCurrent {
                  DanmakuBar(placeholder: "说点什么") { try await chat.send($0) } close: { withAnimation(.smooth(duration: 0.3)) { writes = false } }
                      .transition(.blurReplace)
-@@ -362,6 +369,11 @@ private struct LivePage: View {
+@@ -362,6 +371,11 @@ private struct LivePage: View {
                  .modifier(Round())
              ShareLink(item: room.webURL, subject: Text(room.owner.name), message: Text(room.title)) { Label("分享", systemImage: "arrowshape.turn.up.right.fill") }
                  .modifier(Round())
