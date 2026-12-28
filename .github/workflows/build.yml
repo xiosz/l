@@ -1,0 +1,84 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["**.md", ".github/ISSUE_TEMPLATE/**", "docs/**"]
+  pull_request:
+    paths-ignore: ["**.md", ".github/ISSUE_TEMPLATE/**", "docs/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+env:
+  XCODE: "27.2"
+  XCODEGEN: "2.49.1"
+  XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+
+jobs:
+  build:
+    # 用到了 iOS 27.1 的接口，只有这个镜像编得了
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: 标签和版本号要一致
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -n 's/.*MARKETING_VERSION: "\(.*\)"/\1/p' project.yml)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::project.yml 里是 $version，标签是 $GITHUB_REF_NAME"; exit 1; }
+
+      - run: sudo xcode-select -s "/Applications/Xcode_$XCODE.app"
+
+      - uses: actions/cache@v6
+        id: xcodegen
+        with:
+          path: ~/xcodegen
+          key: xcodegen-${{ env.XCODEGEN }}
+      - if: steps.xcodegen.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSLo /tmp/xcodegen.zip "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  /tmp/xcodegen.zip" | shasum -a 256 -c
+          unzip -q /tmp/xcodegen.zip -d ~
+      - run: echo "$HOME/xcodegen/bin" >> "$GITHUB_PATH"
+
+      # 编译结果按内容存，没改过的模块直接取。源码变了会另存一份，先拿最近的那份垫着
+      - uses: actions/cache@v6
+        with:
+          path: build/cache
+          key: compile-${{ env.XCODE }}-${{ hashFiles('Awe/**', 'Packages/**', 'project.yml') }}
+          restore-keys: compile-${{ env.XCODE }}-
+
+      - run: scripts/build-ipa.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Awe
+          path: build/Awe.ipa
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: Awe
+      - name: 发布，日志取 CHANGELOG 里这一版的那段
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v v="## ${GITHUB_REF_NAME#v}" '$0 == v {on=1; next} /^## /{on=0} on' CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "::error::CHANGELOG.md 里没有 ${GITHUB_REF_NAME#v}"; exit 1; }
+          gh release create "$GITHUB_REF_NAME" Awe.ipa --title "$GITHUB_REF_NAME" --notes-file notes.md --verify-tag
