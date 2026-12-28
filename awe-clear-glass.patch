@@ -661,7 +661,7 @@ index a0e744a..05d2be2 100644
  }
  
 diff --git a/Awe/Live/LiveChatList.swift b/Awe/Live/LiveChatList.swift
-index 539192e..510a1e5 100644
+index 539192e..7e317e8 100644
 --- a/Awe/Live/LiveChatList.swift
 +++ b/Awe/Live/LiveChatList.swift
 @@ -19,7 +19,7 @@ struct LiveChatList: View {
@@ -682,7 +682,13 @@ index 539192e..510a1e5 100644
      let message: LiveChat.Message
      /// 抖音直播间里名字的浅蓝
      static let nameColor = Color(red: 0.6, green: 0.89, blue: 1)
-@@ -99,7 +99,7 @@ private extension View {
+@@ -94,12 +94,12 @@ private struct LiveLine: View {
+ 
+ private extension View {
+     func bubble() -> some View {
+-        padding(.horizontal, 10).padding(.vertical, 5).background(.black.opacity(0.36), in: .rect(cornerRadius: 14))
++        padding(.horizontal, 9).padding(.vertical, 4).background(.black.opacity(0.28), in: .rect(cornerRadius: 12))
+     }
  }
  
  /// 礼物图、大表情、牌子：透明底，没下来之前不占灰块
@@ -722,7 +728,7 @@ index 539192e..510a1e5 100644
 +    }
 +}
 diff --git a/Awe/Live/LiveRoomScreen.swift b/Awe/Live/LiveRoomScreen.swift
-index 9b4b8ad..7e548b8 100644
+index 9b4b8ad..93da200 100644
 --- a/Awe/Live/LiveRoomScreen.swift
 +++ b/Awe/Live/LiveRoomScreen.swift
 @@ -100,6 +100,7 @@ private struct LivePage: View {
@@ -743,7 +749,18 @@ index 9b4b8ad..7e548b8 100644
          var media = CGRect(x: stage.midX - size.width / 2, y: stage.midY - size.height / 2, width: size.width, height: size.height)
          // 状态栏收起来以后，内屏四边都能用；外屏右上角有摄像头孔，只有顶上那行要让。横着拿的普通 iPhone 两边照让
          let isRoomy = min(box.width, box.height) > 600, isUpright = box.height > box.width
-@@ -193,7 +195,8 @@ private struct LivePage: View {
+@@ -152,7 +154,9 @@ private struct LivePage: View {
+             return Plan(media: media, top: bar, talk: talk(x: left, y: y, width: box.width - left - right))
+         }
+         let isWide = box.width > box.height
+-        let y = max(box.height * (isWide ? 0.5 : 0.58), bar.maxY + 12)
++        // 弹幕自动避让画面：画面没占满时弹幕排在画面下方，画面铺满时才叠在画面下部（抖音样式）
++        let below = media.maxY + 8
++        let y = below < box.height * 0.62 ? max(below, bar.maxY + 12) : max(box.height * (isWide ? 0.5 : 0.58), bar.maxY + 12)
+         return Plan(media: media, top: bar, talk: talk(x: left, y: y, width: isWide ? 320 : box.width - left - right), splitsActions: isWide, edge: box.width - right)
+     }
+ 
+@@ -193,7 +197,8 @@ private struct LivePage: View {
              guard isCurrent, client.session == .signedIn else { return }
              isFollowed = await client.isFollowing(room.owner)
          }
@@ -753,7 +770,7 @@ index 9b4b8ad..7e548b8 100644
          .onChange(of: client.generation) { if isCurrent { chat.reload() } }
          // 打开多任务切换器时先停住，回来接着放最新的画面；退到后台就断开，回来重新连
          .onChange(of: phase) { old, new in
-@@ -297,7 +300,7 @@ private struct LivePage: View {
+@@ -297,7 +302,7 @@ private struct LivePage: View {
  
      @ViewBuilder private func audience(_ faces: Int) -> some View {
          let viewers = chat.viewers.prefix(faces)
@@ -762,7 +779,7 @@ index 9b4b8ad..7e548b8 100644
          if !count.isEmpty {
              HStack(spacing: 7) {
                  if !viewers.isEmpty {
-@@ -328,6 +331,8 @@ private struct LivePage: View {
+@@ -328,6 +333,8 @@ private struct LivePage: View {
                      // 竖屏时右边留一条，不把人全盖住
                      .padding(.trailing, p.talk.width > 330 && fold == nil && p.media.maxY > p.talk.minY ? p.talk.width * 0.18 : 0)
              }
@@ -771,7 +788,7 @@ index 9b4b8ad..7e548b8 100644
              Group { if writes, isCurrent {
                  DanmakuBar(placeholder: "说点什么") { try await chat.send($0) } close: { withAnimation(.smooth(duration: 0.3)) { writes = false } }
                      .transition(.blurReplace)
-@@ -362,6 +367,11 @@ private struct LivePage: View {
+@@ -362,6 +369,11 @@ private struct LivePage: View {
                  .modifier(Round())
              ShareLink(item: room.webURL, subject: Text(room.owner.name), message: Text(room.title)) { Label("分享", systemImage: "arrowshape.turn.up.right.fill") }
                  .modifier(Round())
