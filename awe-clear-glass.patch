@@ -1,3 +1,67 @@
+diff --git a/Awe/AweApp.swift b/Awe/AweApp.swift
+index 87b8310..8a47446 100644
+--- a/Awe/AweApp.swift
++++ b/Awe/AweApp.swift
+@@ -148,6 +148,8 @@ struct RootView: View {
+     @Environment(Router.self) private var router
+     @Namespace private var wall
+     @AppStorage(Appearance.key) private var appearance = 0
++    @AppStorage("xiaozhe.notice.seen") private var noticeSeen = false
++    @State private var showsNotice = false
+ 
+     var body: some View {
+         @Bindable var router = router
+@@ -172,6 +174,38 @@ struct RootView: View {
+             }
+         }
+         .animation(.smooth(duration: 0.3), value: router.notice)
++        .overlay {
++            if showsNotice {
++                ZStack {
++                    Color.black.opacity(0.45).ignoresSafeArea()
++                        .onTapGesture { dismissNotice() }
++                    VStack(spacing: 14) {
++                        Text("小泽").font(.title2.weight(.bold))
++                        Text("本 App 基于开源项目 Awe 改版，仅供个人学习使用。\n\n完全免费，没有任何收费窗口；不维护、不更新，出现问题请自行处理。\n\n请勿外传或用于商业用途。")
++                            .font(.subheadline)
++                            .foregroundStyle(.secondary)
++                            .multilineTextAlignment(.center)
++                            .lineSpacing(4)
++                        Button("知道了") { dismissNotice() }
++                            .font(.subheadline.weight(.semibold))
++                            .padding(.horizontal, 28).padding(.vertical, 10)
++                            .glassEffect(.regular.interactive(), in: .capsule)
++                    }
++                    .padding(24)
++                    .frame(maxWidth: 320)
++                    .glassEffect(.regular, in: .rect(cornerRadius: 28))
++                    .padding(.horizontal, 32)
++                }
++                .transition(.opacity.combined(with: .scale(scale: 0.94)))
++            }
++        }
++        .animation(.smooth(duration: 0.3), value: showsNotice)
++        .task {
++            // 首次打开延迟 2 秒弹一次
++            guard !noticeSeen else { return }
++            try? await Task.sleep(for: .seconds(2))
++            if !Task.isCancelled { showsNotice = true }
++        }
+         .onChange(of: client.generation) {
+             router.following.reset()
+             Task { await router.recommended.renew() }
+@@ -192,6 +226,11 @@ struct RootView: View {
+         }
+     }
+ 
++    private func dismissNotice() {
++        noticeSeen = true
++        withAnimation(.smooth(duration: 0.25)) { showsNotice = false }
++    }
++
+     @ViewBuilder private func destination(_ route: Route) -> some View {
+         switch route {
+         case .feed:
 diff --git a/Awe/Feed/CornerButtons.swift b/Awe/Feed/CornerButtons.swift
 index 94bf2fa..f1f0885 100644
 --- a/Awe/Feed/CornerButtons.swift
