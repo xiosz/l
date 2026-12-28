@@ -99,7 +99,7 @@ index 94bf2fa..f1f0885 100644
          .animation(.smooth(duration: 0.2), value: isShown)
      }
 diff --git a/Awe/Feed/FeedCell.swift b/Awe/Feed/FeedCell.swift
-index ea7603a..2a8a22e 100644
+index ea7603a..a80bd3c 100644
 --- a/Awe/Feed/FeedCell.swift
 +++ b/Awe/Feed/FeedCell.swift
 @@ -1,6 +1,5 @@
@@ -134,10 +134,10 @@ index ea7603a..2a8a22e 100644
 -        danmaku.frame = CGRect(x: r.minX, y: spans ? 0 : r.minY, width: clear, height: spans ? r.maxY : r.height)
 -        danmaku.edge = spans ? r.minY : nil
 -        danmaku.topInset = (spans ? top : max(top - r.minY, 10)) + topGap
-+        // 弹幕层铺满整屏，起始位置固定：安全区顶 + 搜索栏(2+40) + 8 = 搜索下方 8pt，不再叠加 topGap
++        // 弹幕层铺满整屏，起始位置固定：安全区顶 + 搜索栏(2+40) + 5 = 搜索下方 5pt，不再叠加 topGap
 +        danmaku.frame = CGRect(x: r.minX, y: 0, width: clear, height: bounds.height)
 +        danmaku.edge = nil
-+        danmaku.topInset = safe.top + 50
++        danmaku.topInset = safe.top + 47
          danmaku.fades = clear < r.width - 1
          // 面板打开后画面很窄，弹幕只会挡住它
          danmaku.alpha = r.width < 240 || isClean ? 0 : 1
