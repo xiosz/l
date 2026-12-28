@@ -1,8 +1,43 @@
 diff --git a/Awe/AweApp.swift b/Awe/AweApp.swift
-index 87b8310..8a47446 100644
+index 87b8310..70ad5a2 100644
 --- a/Awe/AweApp.swift
 +++ b/Awe/AweApp.swift
-@@ -148,6 +148,8 @@ struct RootView: View {
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-3.0-only
+ import AweCore
+ import SwiftUI
++import WebKit
+ 
+ @main
+ struct AweApp: App {
+@@ -8,7 +9,25 @@ struct AweApp: App {
+     @State private var client = AweClient.shared
+     @State private var router = Router()
+ 
+-    init() { AweClient.logLaunch("init") }
++    init() {
++        AweClient.logLaunch("init")
++        Self.cleanOnLaunch()
++    }
++
++    /// 每次打开清理：网页缓存 + 臃肿的非登录 Cookie（防点赞 431 请求头过大），保留登录态
++    private static func cleanOnLaunch() {
++        let store = WKWebsiteDataStore.default()
++        store.removeData(ofTypes: [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeOfflineWebApplicationCache],
++                         modifiedSince: .distantPast) {}
++        let keep: Set<String> = ["sessionid", "sessionid_ss", "sid_tt", "sid_guard", "uid_tt", "uid_tt_ss",
++                                 "ttwid", "passport_csrf_token", "msToken", "s_v_web_id", "__ac_nonce", "__ac_signature",
++                                 "odin_tt", "tt_chain_token", "login_time", "store-idc", "store-country-code"]
++        Task { @MainActor in
++            for c in await store.httpCookieStore.allCookies() where c.domain.contains("douyin") && !keep.contains(c.name) {
++                await store.httpCookieStore.deleteCookie(c)
++            }
++        }
++    }
+ 
+     var body: some Scene {
+         WindowGroup {
+@@ -148,6 +167,8 @@ struct RootView: View {
      @Environment(Router.self) private var router
      @Namespace private var wall
      @AppStorage(Appearance.key) private var appearance = 0
@@ -11,7 +46,7 @@ index 87b8310..8a47446 100644
  
      var body: some View {
          @Bindable var router = router
-@@ -172,6 +174,38 @@ struct RootView: View {
+@@ -172,6 +193,38 @@ struct RootView: View {
              }
          }
          .animation(.smooth(duration: 0.3), value: router.notice)
@@ -50,7 +85,7 @@ index 87b8310..8a47446 100644
          .onChange(of: client.generation) {
              router.following.reset()
              Task { await router.recommended.renew() }
-@@ -192,6 +226,11 @@ struct RootView: View {
+@@ -192,6 +245,11 @@ struct RootView: View {
          }
      }
  
@@ -1113,10 +1148,10 @@ index 2480f81..9dfee13 100644
          if let edge {
              // 画面上方有黑边：弹幕排在黑边下部、紧挨画面上沿往上排（不贴顶，离顶部胶囊远点）
 diff --git a/Packages/AweCore/Sources/AweCore/Live/DYLiveIM.swift b/Packages/AweCore/Sources/AweCore/Live/DYLiveIM.swift
-index 71a858a..bfdd91f 100644
+index 71a858a..51f71e1 100644
 --- a/Packages/AweCore/Sources/AweCore/Live/DYLiveIM.swift
 +++ b/Packages/AweCore/Sources/AweCore/Live/DYLiveIM.swift
-@@ -101,13 +101,15 @@ struct DYLiveRoomStats: Equatable {
+@@ -101,13 +101,20 @@ struct DYLiveRoomStats: Equatable {
      var likeTotal: Int? = nil
      var online: Int? = nil
      var topViewers: [String]? = nil
@@ -1129,11 +1164,16 @@ index 71a858a..bfdd91f 100644
          if let v = u.likeTotal { likeTotal = max(v, likeTotal ?? 0) }   // 点赞只增不减（乱序的旧帧不能把数字拉回去）
          if let v = u.online { online = v }
          if let v = u.topViewers { topViewers = v }
-+        if let v = u.pkDebug { pkDebug = v }
++        if let v = u.pkDebug {
++            // 每种对战消息各留最新一条，避免配置消息把分数消息顶掉
++            var lines = (pkDebug ?? "").components(separatedBy: "\n\n").filter { !$0.isEmpty && !$0.hasPrefix(v.components(separatedBy: "\n").first ?? "") }
++            lines.append(v)
++            pkDebug = lines.suffix(3).joined(separator: "\n\n")
++        }
      }
  
      /// 官方写法：一万以下原数，以上「1.2万」
-@@ -177,10 +179,27 @@ enum DYLiveIM {
+@@ -177,10 +184,27 @@ enum DYLiveIM {
              let avatars = p.subs(2).compactMap { imageURL($0.sub(1)?.sub(9)) }
              return DYLiveRoomStats(topViewers: Array(avatars.prefix(3)))
          default:
@@ -1146,7 +1186,7 @@ index 71a858a..bfdd91f 100644
      }
  
 +    static func dump(_ p: DYLivePB.Fields, path: String, depth: Int) -> [String] {
-+        guard depth < 4 else { return [] }
++        guard depth < 6 else { return [] }
 +        var out: [String] = []
 +        for n in p.keys.sorted() where !(depth == 0 && n == 1) {
 +            for v in p[n] ?? [] {
@@ -1155,7 +1195,7 @@ index 71a858a..bfdd91f 100644
 +                else if let d = v.data, let sub = DYLivePB.decode(d) { out += dump(sub, path: here, depth: depth + 1) }
 +            }
 +        }
-+        return Array(out.prefix(80))
++        return Array(out.prefix(120))
 +    }
 +
      /// 用户的徽章（field 21，repeated Image；图里 3 高 4 宽）。最多 3 个，跟官方一样排在昵称前
