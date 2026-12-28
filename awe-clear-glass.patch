@@ -35,7 +35,7 @@ index 94bf2fa..f1f0885 100644
          .animation(.smooth(duration: 0.2), value: isShown)
      }
 diff --git a/Awe/Feed/FeedCell.swift b/Awe/Feed/FeedCell.swift
-index ea7603a..4cbce8c 100644
+index ea7603a..1d0d38a 100644
 --- a/Awe/Feed/FeedCell.swift
 +++ b/Awe/Feed/FeedCell.swift
 @@ -1,6 +1,5 @@
@@ -68,8 +68,8 @@ index ea7603a..4cbce8c 100644
          danmaku.frame = CGRect(x: r.minX, y: spans ? 0 : r.minY, width: clear, height: spans ? r.maxY : r.height)
          danmaku.edge = spans ? r.minY : nil
 -        danmaku.topInset = (spans ? top : max(top - r.minY, 10)) + topGap
-+        // 弹幕按抖音官方位置：顶部频道/搜索栏下方开始
-+        danmaku.topInset = (spans ? top : max(safe.top + 56 - r.minY, 10)) + topGap
++        // 弹幕固定在搜索栏下方 8pt（搜索栏高 40，距安全区顶 2）
++        danmaku.topInset = (spans ? safe.top + 50 : max(safe.top + 50 - r.minY, 10)) + topGap
          danmaku.fades = clear < r.width - 1
          // 面板打开后画面很窄，弹幕只会挡住它
          danmaku.alpha = r.width < 240 || isClean ? 0 : 1
@@ -193,7 +193,7 @@ index c10986c..d249f46 100644
          }
      }
 diff --git a/Awe/Feed/SpeedHold.swift b/Awe/Feed/SpeedHold.swift
-index 55d0466..44f959d 100644
+index 55d0466..b83724a 100644
 --- a/Awe/Feed/SpeedHold.swift
 +++ b/Awe/Feed/SpeedHold.swift
 @@ -3,7 +3,7 @@ import AweCore
@@ -205,6 +205,17 @@ index 55d0466..44f959d 100644
  /// - 中间 40%：按住冒出轮盘，往一个方向滑高亮那颗，松手执行；松在中间就收起。
  /// 识别器装在整个画面外层，压在文案或玻璃条上也算。
  struct SpeedHold: UIGestureRecognizerRepresentable {
+@@ -43,8 +43,8 @@ struct SpeedHold: UIGestureRecognizerRepresentable {
+             guard allows() else { c.mode = .none; return }
+             let frac = width > 0 ? at.x / width : 0.5
+             if Self.middle.contains(frac) {
+-                c.mode = .wheel
+-                wheel.began(at)
++                // 长按轮盘已移除，中间长按不做事（两侧长按倍速保留）
++                c.mode = .none
+             } else {
+                 c.mode = .speed
+                 c.origin = at
 @@ -60,11 +60,7 @@ struct SpeedHold: UIGestureRecognizerRepresentable {
              switch c.mode {
              case .wheel: wheel.moved(at)
