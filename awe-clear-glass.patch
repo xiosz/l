@@ -99,7 +99,7 @@ index 94bf2fa..f1f0885 100644
          .animation(.smooth(duration: 0.2), value: isShown)
      }
 diff --git a/Awe/Feed/FeedCell.swift b/Awe/Feed/FeedCell.swift
-index ea7603a..1d0d38a 100644
+index ea7603a..2a8a22e 100644
 --- a/Awe/Feed/FeedCell.swift
 +++ b/Awe/Feed/FeedCell.swift
 @@ -1,6 +1,5 @@
@@ -127,13 +127,17 @@ index ea7603a..1d0d38a 100644
          gallery.isHidden = !p.isGallery
          gallery.show(p.isGallery ? p : nil)
          video.isHidden = p.isGallery
-@@ -133,7 +134,8 @@ final class FeedCell: UICollectionViewCell {
+@@ -131,9 +132,10 @@ final class FeedCell: UICollectionViewCell {
+         let top = safe.top + 4, spans = r.minY - top > 40 && r.width > r.height
+         // 时间和按钮那一栏只到 320 左右，弹幕不从它后面过；整个在它下面就不用让
          let clear = (spans ? r.minY - 100 : r.minY) > 320 ? r.width : min(r.width, bounds.width - systemRight - r.minX)
-         danmaku.frame = CGRect(x: r.minX, y: spans ? 0 : r.minY, width: clear, height: spans ? r.maxY : r.height)
-         danmaku.edge = spans ? r.minY : nil
+-        danmaku.frame = CGRect(x: r.minX, y: spans ? 0 : r.minY, width: clear, height: spans ? r.maxY : r.height)
+-        danmaku.edge = spans ? r.minY : nil
 -        danmaku.topInset = (spans ? top : max(top - r.minY, 10)) + topGap
-+        // 弹幕固定在搜索栏下方 8pt（搜索栏高 40，距安全区顶 2）
-+        danmaku.topInset = (spans ? safe.top + 50 : max(safe.top + 50 - r.minY, 10)) + topGap
++        // 弹幕层铺满整屏，起始位置固定：安全区顶 + 搜索栏(2+40) + 8 = 搜索下方 8pt，不再叠加 topGap
++        danmaku.frame = CGRect(x: r.minX, y: 0, width: clear, height: bounds.height)
++        danmaku.edge = nil
++        danmaku.topInset = safe.top + 50
          danmaku.fades = clear < r.width - 1
          // 面板打开后画面很窄，弹幕只会挡住它
          danmaku.alpha = r.width < 240 || isClean ? 0 : 1
