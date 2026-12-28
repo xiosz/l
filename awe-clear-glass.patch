@@ -334,14 +334,14 @@ index 55d0466..b83724a 100644
          .foregroundStyle(.white)
          .animation(.snappy(duration: 0.18), value: speed)
 diff --git a/Awe/Feed/WatchScreen.swift b/Awe/Feed/WatchScreen.swift
-index f6e4ab7..a670372 100644
+index f6e4ab7..5d4eb6d 100644
 --- a/Awe/Feed/WatchScreen.swift
 +++ b/Awe/Feed/WatchScreen.swift
 @@ -31,6 +31,10 @@ struct WatchScreen: View {
      @State private var captionHit = CGRect.zero
      /// 工具条点开了；它正放着，按住的时候也算
      @State private var showsTools = false
-+    /// 横屏交互层：单击显示，5 秒无操作隐藏
++    /// 横屏交互层：单击显示，3 秒无操作隐藏
 +    @State private var theaterUI = false
 +    @State private var isTheater = false
 +    @State private var theaterIdle: Task<Void, Never>?
@@ -460,12 +460,12 @@ index f6e4ab7..a670372 100644
          withAnimation(.smooth(duration: 0.3)) { writes = true }
      }
  
-+    /// 横屏单击显示竖屏交互层，5 秒无操作自动隐藏
++    /// 横屏单击显示竖屏交互层，3 秒无操作自动隐藏所有交互
 +    private func showTheaterUI() {
 +        withAnimation(.smooth(duration: 0.25)) { theaterUI = true }
 +        theaterIdle?.cancel()
 +        theaterIdle = Task { @MainActor in
-+            try? await Task.sleep(for: .seconds(5))
++            try? await Task.sleep(for: .seconds(3))
 +            if !Task.isCancelled, !showsTools { withAnimation(.smooth(duration: 0.35)) { theaterUI = false } }
 +        }
 +    }
@@ -651,10 +651,10 @@ index e61ffbe..58907ba 100644
                  "inputRVector": CIVector(x: gain * keep, y: 0, z: 0, w: 0),
                  "inputGVector": CIVector(x: 0, y: gain * keep, z: 0, w: 0),
 diff --git a/Awe/Shared/ToolStrip.swift b/Awe/Shared/ToolStrip.swift
-index f791360..95536e4 100644
+index f791360..7735a53 100644
 --- a/Awe/Shared/ToolStrip.swift
 +++ b/Awe/Shared/ToolStrip.swift
-@@ -65,58 +65,73 @@ final class ToolPress {
+@@ -65,100 +65,145 @@ final class ToolPress {
  struct ToolStrip: View {
      let items: [ToolItem]
      let press: ToolPress
@@ -751,30 +751,59 @@ index f791360..95536e4 100644
      }
  
      @ViewBuilder private func cell(_ item: ToolItem, isTarget: Bool) -> some View {
-@@ -127,38 +142,50 @@ struct ToolStrip: View {
-                 glyph(item, isTarget).overlay { MenuButton(name: item.title, make: make, opens: Binding(get: { menu == item.id }, set: { if !$0 { menu = nil } })) { isOpen = false } }
+-        Group {
+-            switch item.action {
+-            case .run(let run): Button { isOpen = false; run() } label: { glyph(item, isTarget) }.buttonStyle(.plain)
+-            case .menu(let make):
+-                glyph(item, isTarget).overlay { MenuButton(name: item.title, make: make, opens: Binding(get: { menu == item.id }, set: { if !$0 { menu = nil } })) { isOpen = false } }
++        // 点击才进功能；长按不进功能，长按后拖动才排序，带拖拽动画
++        glyph(item, isTarget)
++            .background {
++                if case .menu(let make) = item.action {
++                    MenuButton(name: item.title, make: make, opens: Binding(get: { menu == item.id }, set: { if !$0 { menu = nil } })) { isOpen = false }
++                        .allowsHitTesting(false)
++                }
              }
-         }
+-        }
 -        // 按住的时候触摸归上面的按钮
-         .allowsHitTesting(isOpen)
-+        .offset(dragging == item.title ? dragOffset : .zero)
-+        .zIndex(dragging == item.title ? 1 : 0)
-+        .gesture(DragGesture(minimumDistance: 18).onChanged { v in
-+            guard isOpen else { return }
-+            dragging = item.title; dragOffset = v.translation; armIdle()
-+        }.onEnded { v in
-+            defer { dragging = nil; dragOffset = .zero }
-+            guard isOpen else { return }
-+            var titles = sorted.map(\.title)
-+            guard let from = titles.firstIndex(of: item.title) else { return }
-+            let col = min(max((from % Self.cols) + Int((v.translation.width / Self.cellW).rounded()), 0), Self.cols - 1)
-+            let row = min(max((from / Self.cols) + Int((v.translation.height / Self.cellH).rounded()), 0), rows - 1)
-+            let to = min(row * Self.cols + col, titles.count - 1)
-+            titles.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
-+            order = titles
-+            UserDefaults.standard.set(titles, forKey: "tool.order")
-+        })
-         .accessibilityLabel(item.title)
+-        .allowsHitTesting(isOpen)
+-        .accessibilityLabel(item.title)
++            .scaleEffect(dragging == item.title ? 1.18 : 1)
++            .shadow(color: .black.opacity(dragging == item.title ? 0.45 : 0), radius: dragging == item.title ? 10 : 0, y: 4)
++            .opacity(dragging == nil || dragging == item.title ? 1 : 0.55)
++            .animation(.spring(response: 0.28, dampingFraction: 0.7), value: dragging)
++            .allowsHitTesting(isOpen)
++            .offset(dragging == item.title ? dragOffset : .zero)
++            .zIndex(dragging == item.title ? 1 : 0)
++            .onTapGesture {
++                guard isOpen, dragging == nil else { return }
++                switch item.action {
++                case .run(let run): isOpen = false; run()
++                case .menu: menu = item.id
++                }
++            }
++            .gesture(LongPressGesture(minimumDuration: 0.35).sequenced(before: DragGesture(minimumDistance: 0))
++                .onChanged { v in
++                    guard isOpen, case .second(true, let drag) = v else { return }
++                    if dragging != item.title { dragging = item.title }
++                    dragOffset = drag?.translation ?? .zero
++                    armIdle()
++                }
++                .onEnded { v in
++                    defer { dragging = nil; dragOffset = .zero }
++                    guard isOpen, case .second(true, let drag?) = v else { return }
++                    var titles = sorted.map(\.title)
++                    guard let from = titles.firstIndex(of: item.title) else { return }
++                    let col = min(max((from % Self.cols) + Int((drag.translation.width / Self.cellW).rounded()), 0), Self.cols - 1)
++                    let row = min(max((from / Self.cols) + Int((drag.translation.height / Self.cellH).rounded()), 0), rows - 1)
++                    let to = min(row * Self.cols + col, titles.count - 1)
++                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
++                        titles.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
++                        order = titles
++                    }
++                    UserDefaults.standard.set(titles, forKey: "tool.order")
++                })
++            .accessibilityLabel(item.title)
      }
  
      private func glyph(_ item: ToolItem, _ isTarget: Bool) -> some View {
