@@ -334,7 +334,7 @@ index 55d0466..b83724a 100644
          .foregroundStyle(.white)
          .animation(.snappy(duration: 0.18), value: speed)
 diff --git a/Awe/Feed/WatchScreen.swift b/Awe/Feed/WatchScreen.swift
-index f6e4ab7..5d4eb6d 100644
+index f6e4ab7..6c41a47 100644
 --- a/Awe/Feed/WatchScreen.swift
 +++ b/Awe/Feed/WatchScreen.swift
 @@ -31,6 +31,10 @@ struct WatchScreen: View {
@@ -387,7 +387,27 @@ index f6e4ab7..5d4eb6d 100644
                          .padding(.horizontal, 12)
                          // 系统栏在左边时，面板要让开它；胶囊矮，碰不到
                          .padding(.leading, docks ? safe.leading : 0)
-@@ -218,7 +221,6 @@ struct WatchScreen: View {
+@@ -168,6 +171,19 @@ struct WatchScreen: View {
+                         .allowsHitTesting(false)
+                         .transition(.opacity)
+                 }
++                // 横屏隐藏交互时长按倍速：底部居中一颗小液态玻璃；显示交互时用玻璃条里的旧版显示
++                if theater, !theaterUI, let b = model.pool.boost {
++                    HStack(spacing: 5) {
++                        Image(systemName: "forward.fill").font(.caption2)
++                        Text(b.speed).font(.footnote.weight(.semibold)).monospacedDigit()
++                    }
++                    .foregroundStyle(.white)
++                    .padding(.horizontal, 12).frame(height: 30)
++                    .glassEffect(.clear.interactive(), in: .capsule)
++                    .padding(.bottom, Self.barBottom(safe))
++                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
++                    .transition(.scale(scale: 0.8).combined(with: .opacity))
++                }
+                 // 玻璃条被面板盖住的时候，倍速提示浮在画面上
+                 if let b = model.pool.boost, below > 40 || docks {
+                     SpeedLabel(speed: b, locks: locksSpeed).padding(.horizontal, 18).frame(height: 44).glassEffect(.regular, in: .capsule)
+@@ -218,7 +234,6 @@ struct WatchScreen: View {
                    HStack(spacing: 10) {
                        ChannelBar(isSwiping: isSwiping)
                        Spacer(minLength: 8)
@@ -395,7 +415,7 @@ index f6e4ab7..5d4eb6d 100644
                        Button { router.open(.search) } label: {
                            Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
                                .frame(width: 40, height: 40).contentShape(.circle)
-@@ -234,13 +236,13 @@ struct WatchScreen: View {
+@@ -234,13 +249,13 @@ struct WatchScreen: View {
                    StreamFlash(stream: router.stream, isSwiping: isSwiping)
                        .position(x: (width - safe.trailing + safe.leading) / 2, y: press.barY)
                }
@@ -413,7 +433,7 @@ index f6e4ab7..5d4eb6d 100644
                }
                WatchTools(model: model, isMain: isMain, press: press, namesOnRight: press.center.x < width / 2,
                           room: hasStrip ? full - press.center.y - (isWide ? 0 : Self.barBottom(safe) + 54 - 10) : press.center.y, opensUp: !hasStrip, isOpen: $showsTools) { up in
-@@ -249,13 +251,7 @@ struct WatchScreen: View {
+@@ -249,13 +264,7 @@ struct WatchScreen: View {
                    if up, !isWide { showsPanel = false }
                }
                .position(press.center)
@@ -428,7 +448,7 @@ index f6e4ab7..5d4eb6d 100644
                // 全屏看时的退出，和底下那一条一起进出
                if theater {
                    Button { Orientation.shared.turn(landscape: false) } label: {
-@@ -265,13 +261,14 @@ struct WatchScreen: View {
+@@ -265,13 +274,14 @@ struct WatchScreen: View {
                            .glassEffect(.regular.tint(.black.opacity(0.12)), in: .circle)
                    }
                    .buttonStyle(.plain).accessibilityLabel("退出全屏")
@@ -445,7 +465,7 @@ index f6e4ab7..5d4eb6d 100644
              .onChange(of: turns) { _, on in Orientation.shared.allowLandscape(on, for: page) }
              .onChange(of: fold != nil) { _, on in if on { isClean = false } }
              .coordinateSpace(.named("watch"))
-@@ -312,9 +309,7 @@ struct WatchScreen: View {
+@@ -312,9 +322,7 @@ struct WatchScreen: View {
          .toolbar {
              // 侧边最多两颗：私信有未读，一直看得见；别的都在工具里
              if hasStrip, !isClean {
@@ -456,7 +476,7 @@ index f6e4ab7..5d4eb6d 100644
                      ToolbarItem(placement: .topBarLeading) { Button("返回", systemImage: "chevron.backward", action: router.back) }
                  }
                  ToolbarItem(placement: .topBarTrailing) {
-@@ -500,8 +495,19 @@ struct WatchScreen: View {
+@@ -500,8 +508,24 @@ struct WatchScreen: View {
          withAnimation(.smooth(duration: 0.3)) { writes = true }
      }
  
@@ -472,11 +492,16 @@ index f6e4ab7..5d4eb6d 100644
 +
      private func tapped(_ post: Post, at point: CGPoint) -> Bool {
          if showsTools { showsTools = false; return true }
-+        if isTheater { showTheaterUI(); return true }
++        if isTheater {
++            // 横屏单击切换交互显隐
++            if theaterUI { theaterIdle?.cancel(); withAnimation(.smooth(duration: 0.3)) { theaterUI = false } }
++            else { showTheaterUI() }
++            return true
++        }
          if isClean { return false }
          if writes { withAnimation(.smooth(duration: 0.3)) { writes = false }; return true }
          if showsPanel { withAnimation(.smooth(duration: 0.4)) { showsPanel = false }; return true }
-@@ -510,15 +516,36 @@ struct WatchScreen: View {
+@@ -510,15 +534,36 @@ struct WatchScreen: View {
          return false
      }
  
