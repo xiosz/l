@@ -1,8 +1,31 @@
 diff --git a/Awe/Feed/CornerButtons.swift b/Awe/Feed/CornerButtons.swift
-index 94bf2fa..9e9774f 100644
+index 94bf2fa..f1f0885 100644
 --- a/Awe/Feed/CornerButtons.swift
 +++ b/Awe/Feed/CornerButtons.swift
-@@ -46,7 +46,7 @@ struct CornerButtons: View {
+@@ -16,6 +16,9 @@ struct CornerButtons: View {
+     @State private var frame = CGRect.zero
+ 
+     static let size = CGSize(width: 50, height: 104)
++    /// 主页面私信进了工具条，角上只剩工具一颗
++    var single = false
++    var height: CGFloat { single ? Self.size.height / 2 : Self.size.height }
+ 
+     var body: some View {
+         VStack(spacing: 0) {
+@@ -31,7 +34,7 @@ struct CornerButtons: View {
+                 .onChange(of: isShown) { register() }
+                 .accessibilityElement().accessibilityAddTraits(.isButton)
+                 .accessibilityLabel(isOpen ? "收起工具" : "工具").accessibilityAction { press.tap() }
+-            Button(action: action) {
++            if !single { Button(action: action) {
+                 Image(systemName: symbol)
+                     .overlay(alignment: .topTrailing) {
+                         if badge > 0 {
+@@ -43,10 +46,11 @@ struct CornerButtons: View {
+             }
+             .buttonStyle(.plain)
+             .accessibilityLabel(title)
++            }
          }
          .font(.system(size: 18, weight: .medium)).foregroundStyle(.white)
          .animation(.smooth(duration: 0.2), value: isOpen)
@@ -24,28 +47,107 @@ index 415b1ad..9d193a1 100644
          // 比系统栏左边还宽的，按整块屏居中
          let midX = size.width > stage.width + 1 ? stage.midX + systemRight / 2 : stage.midX
          return CGRect(x: aside(midX - size.width / 2, size.width, in: stage), y: mid - size.height / 2, width: size.width, height: size.height)
+diff --git a/Awe/Feed/GlassBar.swift b/Awe/Feed/GlassBar.swift
+index c5e06bc..061d312 100644
+--- a/Awe/Feed/GlassBar.swift
++++ b/Awe/Feed/GlassBar.swift
+@@ -196,7 +196,7 @@ struct PostMeta: View {
+ 
+     private var parts: [String] {
+         if let live = post.live { return [live.viewers.isEmpty ? "直播中" : "\(live.viewers)人在看"] }
+-        return [post.published?.relative, Places.known(post) ?? place, declares ? post.declaration : nil].compactMap { $0 }
++        return [Places.known(post) ?? place, post.published?.relative, declares ? post.declaration : nil].compactMap { $0 }
+     }
+ }
+ 
 diff --git a/Awe/Feed/SpeedHold.swift b/Awe/Feed/SpeedHold.swift
-index 55d0466..182fd06 100644
+index 55d0466..721f803 100644
 --- a/Awe/Feed/SpeedHold.swift
 +++ b/Awe/Feed/SpeedHold.swift
-@@ -60,7 +60,7 @@ struct SpeedHold: UIGestureRecognizerRepresentable {
+@@ -3,7 +3,7 @@ import AweCore
+ import SwiftUI
+ 
+ /// 看视频时长按画面：两边是倍速，中间出轮盘。
+-/// - 左右各 30%：按住 2 倍，左右滑换挡，往下滑锁定，松手后保持这个速度。
++/// - 左右各 30%：按住 2 倍，左右滑换挡，松手恢复原速（不锁定）。
+ /// - 中间 40%：按住冒出轮盘，往一个方向滑高亮那颗，松手执行；松在中间就收起。
+ /// 识别器装在整个画面外层，压在文案或玻璃条上也算。
+ struct SpeedHold: UIGestureRecognizerRepresentable {
+@@ -60,10 +60,6 @@ struct SpeedHold: UIGestureRecognizerRepresentable {
              switch c.mode {
              case .wheel: wheel.moved(at)
              case .speed:
 -                let down = at.y - c.origin.y > Self.pull
-+                let down = abs(at.y - c.origin.y) > Self.pull
-                 if down != locks { locks = down; c.hit.impactOccurred(intensity: 0.7) }
-                 // 往下锁的时候手会歪，挡位不再跟着变
-                 guard !down else { return }
-@@ -106,7 +106,7 @@ struct SpeedLabel: View {
+-                if down != locks { locks = down; c.hit.impactOccurred(intensity: 0.7) }
+-                // 往下锁的时候手会歪，挡位不再跟着变
+-                guard !down else { return }
+                 let steps = Float(((at.x - c.origin.x) / Self.gear).rounded(.towardZero))
+                 let speed = min(max(2 + steps * 0.25, Self.range.lowerBound), Self.range.upperBound)
+                 if speed != pool.boost { pool.boost = speed; c.tick.selectionChanged(); c.tick.prepare() }
+@@ -73,7 +69,6 @@ struct SpeedHold: UIGestureRecognizerRepresentable {
+             switch c.mode {
+             case .wheel: wheel.ended()
+             case .speed:
+-                if g.state == .ended, locks, let b = pool.boost { pool.rate = b }
+                 pool.boost = nil
+                 locks = false
+                 c.hit.impactOccurred()
+@@ -106,7 +101,7 @@ struct SpeedLabel: View {
              Image(systemName: locks ? "lock.fill" : "forward.fill").font(.footnote).contentTransition(.symbolEffect(.replace))
                  .frame(width: 20)
              Text(speed.speed).font(.title3.weight(.semibold)).monospacedDigit().contentTransition(.numericText(value: Double(speed)))
 -            Text(locks ? "松手后保持" : "左右换挡，下滑锁定").font(.footnote).foregroundStyle(.white.opacity(0.65)).contentTransition(.opacity)
-+            Text(locks ? "松手后保持" : "左右换挡，上下滑锁定").font(.footnote).foregroundStyle(.white.opacity(0.65)).contentTransition(.opacity)
++            Text("左右换挡").font(.footnote).foregroundStyle(.white.opacity(0.65)).contentTransition(.opacity)
          }
          .foregroundStyle(.white)
          .animation(.snappy(duration: 0.18), value: speed)
+diff --git a/Awe/Feed/WatchScreen.swift b/Awe/Feed/WatchScreen.swift
+index 7ee6395..b3ad7b5 100644
+--- a/Awe/Feed/WatchScreen.swift
++++ b/Awe/Feed/WatchScreen.swift
+@@ -229,9 +229,9 @@ struct WatchScreen: View {
+                   // 胶囊旁边放得下就和它齐平，放不下就在它上面；桌面那样立着时在上半屏的画面角上
+                   let isBeside = (width - 460) / 2 > CornerButtons.size.width + 24
+                   let bottom = fold.map { $0.first.maxY - 20 } ?? full - Self.barBottom(safe) - (isBeside ? 0 : 54 + 12)
+-                  CornerButtons(press: press, isOpen: isToolsUp, title: isMain ? "消息" : "返回", symbol: isMain ? "bubble" : "chevron.backward",
+-                                badge: isMain ? router.allUnread : 0, isShown: sheetHeight <= 40 && !writes && scrub == nil) { isMain ? router.open(.messages) : router.back() }
+-                      .position(x: width - (isBeside ? 20 : 12) - CornerButtons.size.width / 2, y: bottom - CornerButtons.size.height / 2)
++                  CornerButtons(press: press, isOpen: isToolsUp, title: "返回", symbol: "chevron.backward",
++                                badge: 0, isShown: sheetHeight <= 40 && !writes && scrub == nil, single: isMain) { router.back() }
++                      .position(x: width - (isBeside ? 20 : 12) - CornerButtons.size.width / 2, y: bottom - (isMain ? CornerButtons.size.height / 4 : CornerButtons.size.height / 2))
+               }
+               WatchTools(model: model, isMain: isMain, press: press, namesOnRight: press.center.x < width / 2,
+                          room: hasStrip ? full - press.center.y - (isWide ? 0 : Self.barBottom(safe) + 54 - 10) : press.center.y, opensUp: !hasStrip, isOpen: $showsTools) { up in
+@@ -310,9 +310,7 @@ struct WatchScreen: View {
+         .toolbar {
+             // 侧边最多两颗：私信有未读，一直看得见；别的都在工具里
+             if hasStrip, !isClean, !theater {
+-                if isMain {
+-                    ToolbarItem(placement: .topBarTrailing) { Button("消息", systemImage: "bubble") { router.open(.messages) }.badge(router.allUnread) }
+-                } else {
++                if !isMain {
+                     ToolbarItem(placement: .topBarLeading) { Button("返回", systemImage: "chevron.backward", action: router.back) }
+                 }
+                 ToolbarItem(placement: .topBarTrailing) {
+diff --git a/Awe/Feed/WatchTools.swift b/Awe/Feed/WatchTools.swift
+index a0e744a..cd2d6e7 100644
+--- a/Awe/Feed/WatchTools.swift
++++ b/Awe/Feed/WatchTools.swift
+@@ -20,12 +20,13 @@ struct WatchTools: View {
+ 
+     private var items: [ToolItem] {
+         let search = ToolItem(title: "搜索", symbol: "magnifyingglass", action: .run { router.open(.search) })
++        let messages = ToolItem(title: "消息", symbol: "bubble", hasNews: router.allUnread > 0, action: .run { router.open(.messages) })
+         let home = ToolItem(title: "首页", symbol: "square.grid.2x2", action: .run(router.back))
+         let settings = ToolItem(title: "设置", symbol: "gearshape", action: .run { router.open(.settings) })
+         let me = ToolItem(title: "我", symbol: "person", action: .run { router.open(.me) })
+         // 数据流没有下拉刷新，换一批放这里
+         let refresh = ToolItem(title: "刷新", symbol: "arrow.clockwise", action: .run { Task { await model.reload() } })
+-        let head = isMain ? [refresh, home, me, search] : [search]
++        let head = isMain ? [refresh, home, me, messages] : [search]
+         guard let post = model.current, post.live == nil else { return head + [settings] }
+ 
+         let tools = PostTools(post: post, model: model, client: client, router: router)
 diff --git a/Awe/Shared/ToolStrip.swift b/Awe/Shared/ToolStrip.swift
 index f791360..2ce47e4 100644
 --- a/Awe/Shared/ToolStrip.swift
