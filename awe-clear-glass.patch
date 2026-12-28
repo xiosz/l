@@ -35,7 +35,7 @@ index 94bf2fa..f1f0885 100644
          .animation(.smooth(duration: 0.2), value: isShown)
      }
 diff --git a/Awe/Feed/FeedCell.swift b/Awe/Feed/FeedCell.swift
-index 415b1ad..40231b7 100644
+index ea7603a..278c840 100644
 --- a/Awe/Feed/FeedCell.swift
 +++ b/Awe/Feed/FeedCell.swift
 @@ -1,6 +1,5 @@
@@ -63,7 +63,7 @@ index 415b1ad..40231b7 100644
          gallery.isHidden = !p.isGallery
          gallery.show(p.isGallery ? p : nil)
          video.isHidden = p.isGallery
-@@ -293,7 +294,7 @@ final class FeedCell: UICollectionViewCell {
+@@ -294,7 +295,7 @@ final class FeedCell: UICollectionViewCell {
          let size = Self.mediaSize(aspect: aspect, in: CGSize(width: stage.width + systemRight, height: stage.height), strip: systemRight, cropping: obstruction == 0)
          // 画面上下有留边时往上挪一点，不放正中间：上面留四成、下面留六成（给文案和玻璃条），和抖音一样
          let roomy = stage.height - size.height
@@ -127,18 +127,18 @@ index 55d0466..721f803 100644
          .foregroundStyle(.white)
          .animation(.snappy(duration: 0.18), value: speed)
 diff --git a/Awe/Feed/WatchScreen.swift b/Awe/Feed/WatchScreen.swift
-index 7ee6395..792338c 100644
+index f6e4ab7..de6238f 100644
 --- a/Awe/Feed/WatchScreen.swift
 +++ b/Awe/Feed/WatchScreen.swift
-@@ -209,7 +209,6 @@ struct WatchScreen: View {
+@@ -218,7 +218,6 @@ struct WatchScreen: View {
                    HStack(spacing: 10) {
                        ChannelBar(isSwiping: isSwiping)
                        Spacer(minLength: 8)
--                      if canTheater, isWideVideo { theaterEntry }
+-                      if isWideVideo, Orientation.shared.isSlab { theaterEntry }
                        Button { router.open(.search) } label: {
                            Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
                                .frame(width: 40, height: 40).contentShape(.circle)
-@@ -229,9 +228,9 @@ struct WatchScreen: View {
+@@ -238,9 +237,9 @@ struct WatchScreen: View {
                    // 胶囊旁边放得下就和它齐平，放不下就在它上面；桌面那样立着时在上半屏的画面角上
                    let isBeside = (width - 460) / 2 > CornerButtons.size.width + 24
                    let bottom = fold.map { $0.first.maxY - 20 } ?? full - Self.barBottom(safe) - (isBeside ? 0 : 54 + 12)
@@ -151,18 +151,18 @@ index 7ee6395..792338c 100644
                }
                WatchTools(model: model, isMain: isMain, press: press, namesOnRight: press.center.x < width / 2,
                           room: hasStrip ? full - press.center.y - (isWide ? 0 : Self.barBottom(safe) + 54 - 10) : press.center.y, opensUp: !hasStrip, isOpen: $showsTools) { up in
-@@ -240,12 +239,21 @@ struct WatchScreen: View {
+@@ -249,12 +248,21 @@ struct WatchScreen: View {
                    if up, !isWide { showsPanel = false }
                }
                .position(press.center)
 -              // 单独进来看的横屏视频：右上角放全屏入口（主流那条在频道栏旁边）
--              if !isMain, canTheater, isWideVideo, fold == nil, !hasStrip, !theater, !isClean, !showsPanel, !writes, sheetHeight <= 40 {
+-              if !isMain, isWideVideo, Orientation.shared.isSlab, !theater, !isClean, !showsPanel, !writes, sheetHeight <= 40 {
 -                  theaterEntry
 -                      .padding(.trailing, 14).padding(.top, safe.top + 2)
 -                      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
 -                      .transition(.opacity)
 +              // 横屏视频的全屏入口：放在右下工具条正上方，拇指顺手
-+              if canTheater, isWideVideo, !theater, !isClean, !showsPanel, !writes, sheetHeight <= 40, scrub == nil {
++              if isWideVideo, Orientation.shared.isSlab, !theater, !isClean, !showsPanel, !writes, sheetHeight <= 40, scrub == nil {
 +                  if fold == nil, !hasStrip {
 +                      let isBeside = (width - 460) / 2 > CornerButtons.size.width + 24
 +                      let bottom = full - Self.barBottom(safe) - (isBeside ? 0 : 54 + 12)
@@ -177,27 +177,31 @@ index 7ee6395..792338c 100644
 +                          .transition(.opacity)
 +                  }
                }
-               // 全屏观看：铺满+弹幕，点一下出退出和进度
-               if theater, let post = model.current {
-@@ -310,9 +318,7 @@ struct WatchScreen: View {
+               // 全屏看时的退出，和底下那一条一起进出
+               if theater {
+@@ -311,10 +319,8 @@ struct WatchScreen: View {
+         .onGeometryChange(for: Bool.self) { Self.isStrip(max($0.safeAreaInsets.leading, $0.safeAreaInsets.trailing)) } action: { hasStrip = $0; showsTools = false }
          .toolbar {
              // 侧边最多两颗：私信有未读，一直看得见；别的都在工具里
-             if hasStrip, !isClean, !theater {
+-            if hasStrip, !isClean {
 -                if isMain {
 -                    ToolbarItem(placement: .topBarTrailing) { Button("消息", systemImage: "bubble") { router.open(.messages) }.badge(router.allUnread) }
 -                } else {
++            if hasStrip, !isClean, !theater {
 +                if !isMain {
                      ToolbarItem(placement: .topBarLeading) { Button("返回", systemImage: "chevron.backward", action: router.back) }
                  }
                  ToolbarItem(placement: .topBarTrailing) {
-@@ -525,7 +531,7 @@ struct WatchScreen: View {
+@@ -518,7 +524,9 @@ struct WatchScreen: View {
+         Reactions.of(post).setLike(true, post, client: client, router: router)
+     }
  
-     // MARK: 全屏观看
- 
--    /// 右上角那颗全屏入口（频道栏旁边和单独看时共用）
+-    /// 「全屏观看」：频道栏旁边和单独看时共用
++    // MARK: 全屏观看
++
 +    /// 横屏全屏入口那颗按钮（放在右下工具条上方）
      private var theaterEntry: some View {
-         Button { enterTheater() } label: {
+         Button { showsTools = false; Orientation.shared.turn(landscape: true) } label: {
              Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
 diff --git a/Awe/Feed/WatchTools.swift b/Awe/Feed/WatchTools.swift
 index a0e744a..cd2d6e7 100644
