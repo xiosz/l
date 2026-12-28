@@ -35,53 +35,35 @@ index 94bf2fa..f1f0885 100644
          .animation(.smooth(duration: 0.2), value: isShown)
      }
 diff --git a/Awe/Feed/FeedCell.swift b/Awe/Feed/FeedCell.swift
-index 415b1ad..5b50fb3 100644
+index 415b1ad..40231b7 100644
 --- a/Awe/Feed/FeedCell.swift
 +++ b/Awe/Feed/FeedCell.swift
-@@ -1,4 +1,5 @@
+@@ -1,6 +1,5 @@
  // SPDX-License-Identifier: GPL-3.0-only
-+import AVFoundation
  import AweCore
- import CoreImage
+-import CoreImage
  import SwiftUI
-@@ -14,6 +15,9 @@ final class FeedCell: UICollectionViewCell {
+ 
+ /// 一页：只有画面（或图集）和它后面那层颜色
+@@ -13,6 +12,7 @@ final class FeedCell: UICollectionViewCell {
+     private let canvas = UIView()
      /// 双指放大的是这一层，画面和图集都在里面
      private let zoomer = UIView()
++    /// 氛围背景：取视频第一帧，模糊八成五，垫在画面后面
      private let ambient = AmbientView()
-+    /// 动态氛围背景：同一播放器再出一层，铺满放大、压暗模糊，垫在画面后面
-+    private let ambientVideo = AVPlayerLayer()
-+    private let ambientShade = UIView()
      let gallery = GalleryView()
      private let pauseMark = UIImageView(image: UIImage(systemName: "play.fill"))
-     private(set) var post: Post?
-@@ -46,7 +50,15 @@ final class FeedCell: UICollectionViewCell {
-         [cover, video].forEach(canvas.addSubview)
-         card.addSubview(canvas)
-         [card, gallery].forEach(zoomer.addSubview)
-+        ambientVideo.videoGravity = .resizeAspectFill
-+        ambientVideo.opacity = 0.6
-+        if let blur = CIFilter(name: "CIGaussianBlur", parameters: [kCIInputRadiusKey: 60]) { ambientVideo.filters = [blur] }
-+        ambientShade.backgroundColor = UIColor.black.withAlphaComponent(0.35)
-+        ambientShade.isUserInteractionEnabled = false
-         [ambient, zoomer, danmaku, pauseMark].forEach(contentView.addSubview)
-+        contentView.layer.insertSublayer(ambientVideo, above: ambient.layer)
-+        contentView.insertSubview(ambientShade, aboveSubview: ambient)
-+        video.onPlayer = { [weak self] p in self?.ambientVideo.player = p }
-         video.isUserInteractionEnabled = false
-         pauseMark.tintColor = .white.withAlphaComponent(0.85)
-         pauseMark.preferredSymbolConfiguration = .init(pointSize: 54, weight: .semibold)
-@@ -102,6 +114,10 @@ final class FeedCell: UICollectionViewCell {
-     override func layoutSubviews() {
-         super.layoutSubviews()
-         ambient.frame = bounds
-+        CATransaction.begin(); CATransaction.setDisableActions(true)
-+        ambientVideo.frame = bounds.insetBy(dx: -80, dy: -80)
-+        CATransaction.commit()
-+        ambientShade.frame = bounds
-         zoomer.bounds = bounds
-         zoomer.center = CGPoint(x: bounds.midX, y: bounds.midY)
-         let stage = stageRect
-@@ -293,7 +309,7 @@ final class FeedCell: UICollectionViewCell {
+@@ -73,7 +73,8 @@ final class FeedCell: UICollectionViewCell {
+         unzoom(animated: false)
+         video.show(nil)
+         cover.load(p.isGallery ? nil : p.live?.cover ?? p.cover, pixels: 1280)
+-        ambient.show(p.poster)
++        // 第一帧（cover）和视频同比例；没有第一帧才退回封面
++        ambient.show(p.cover ?? p.poster, blur: 0.85)
+         gallery.isHidden = !p.isGallery
+         gallery.show(p.isGallery ? p : nil)
+         video.isHidden = p.isGallery
+@@ -293,7 +294,7 @@ final class FeedCell: UICollectionViewCell {
          let size = Self.mediaSize(aspect: aspect, in: CGSize(width: stage.width + systemRight, height: stage.height), strip: systemRight, cropping: obstruction == 0)
          // 画面上下有留边时往上挪一点，不放正中间：上面留四成、下面留六成（给文案和玻璃条），和抖音一样
          let roomy = stage.height - size.height
@@ -144,30 +126,19 @@ index 55d0466..721f803 100644
          }
          .foregroundStyle(.white)
          .animation(.snappy(duration: 0.18), value: speed)
-diff --git a/Awe/Feed/VideoView.swift b/Awe/Feed/VideoView.swift
-index 9d35f5b..2c97300 100644
---- a/Awe/Feed/VideoView.swift
-+++ b/Awe/Feed/VideoView.swift
-@@ -10,11 +10,14 @@ final class VideoView: UIView, PlayerSurface {
-     /// 现在显示的那一层，小窗要跟着它
-     var current: AVPlayerLayer? { layers.last }
-     var onSwap: (() -> Void)?
-+    /// 氛围背景跟着同一播放器走
-+    var onPlayer: ((AVPlayer?) -> Void)?
-     var gravity: AVLayerVideoGravity = .resizeAspect {
-         didSet { if gravity != oldValue { layers.forEach { $0.videoGravity = gravity } } }
-     }
- 
-     func show(_ player: AVPlayer?) {
-+        onPlayer?(player)
-         guard let player else {
-             ready = nil
-             // 画面层只有一份，可能已经给了别的页
 diff --git a/Awe/Feed/WatchScreen.swift b/Awe/Feed/WatchScreen.swift
-index 7ee6395..b3ad7b5 100644
+index 7ee6395..792338c 100644
 --- a/Awe/Feed/WatchScreen.swift
 +++ b/Awe/Feed/WatchScreen.swift
-@@ -229,9 +229,9 @@ struct WatchScreen: View {
+@@ -209,7 +209,6 @@ struct WatchScreen: View {
+                   HStack(spacing: 10) {
+                       ChannelBar(isSwiping: isSwiping)
+                       Spacer(minLength: 8)
+-                      if canTheater, isWideVideo { theaterEntry }
+                       Button { router.open(.search) } label: {
+                           Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                               .frame(width: 40, height: 40).contentShape(.circle)
+@@ -229,9 +228,9 @@ struct WatchScreen: View {
                    // 胶囊旁边放得下就和它齐平，放不下就在它上面；桌面那样立着时在上半屏的画面角上
                    let isBeside = (width - 460) / 2 > CornerButtons.size.width + 24
                    let bottom = fold.map { $0.first.maxY - 20 } ?? full - Self.barBottom(safe) - (isBeside ? 0 : 54 + 12)
@@ -180,7 +151,35 @@ index 7ee6395..b3ad7b5 100644
                }
                WatchTools(model: model, isMain: isMain, press: press, namesOnRight: press.center.x < width / 2,
                           room: hasStrip ? full - press.center.y - (isWide ? 0 : Self.barBottom(safe) + 54 - 10) : press.center.y, opensUp: !hasStrip, isOpen: $showsTools) { up in
-@@ -310,9 +310,7 @@ struct WatchScreen: View {
+@@ -240,12 +239,21 @@ struct WatchScreen: View {
+                   if up, !isWide { showsPanel = false }
+               }
+               .position(press.center)
+-              // 单独进来看的横屏视频：右上角放全屏入口（主流那条在频道栏旁边）
+-              if !isMain, canTheater, isWideVideo, fold == nil, !hasStrip, !theater, !isClean, !showsPanel, !writes, sheetHeight <= 40 {
+-                  theaterEntry
+-                      .padding(.trailing, 14).padding(.top, safe.top + 2)
+-                      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+-                      .transition(.opacity)
++              // 横屏视频的全屏入口：放在右下工具条正上方，拇指顺手
++              if canTheater, isWideVideo, !theater, !isClean, !showsPanel, !writes, sheetHeight <= 40, scrub == nil {
++                  if fold == nil, !hasStrip {
++                      let isBeside = (width - 460) / 2 > CornerButtons.size.width + 24
++                      let bottom = full - Self.barBottom(safe) - (isBeside ? 0 : 54 + 12)
++                      let stripTop = bottom - (isMain ? CornerButtons.size.height / 2 : CornerButtons.size.height)
++                      theaterEntry
++                          .position(x: width - (isBeside ? 20 : 12) - CornerButtons.size.width / 2, y: stripTop - 12 - 20)
++                          .transition(.opacity)
++                  } else {
++                      theaterEntry
++                          .padding(.trailing, 14).padding(.top, safe.top + 2)
++                          .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
++                          .transition(.opacity)
++                  }
+               }
+               // 全屏观看：铺满+弹幕，点一下出退出和进度
+               if theater, let post = model.current {
+@@ -310,9 +318,7 @@ struct WatchScreen: View {
          .toolbar {
              // 侧边最多两颗：私信有未读，一直看得见；别的都在工具里
              if hasStrip, !isClean, !theater {
@@ -191,6 +190,15 @@ index 7ee6395..b3ad7b5 100644
                      ToolbarItem(placement: .topBarLeading) { Button("返回", systemImage: "chevron.backward", action: router.back) }
                  }
                  ToolbarItem(placement: .topBarTrailing) {
+@@ -525,7 +531,7 @@ struct WatchScreen: View {
+ 
+     // MARK: 全屏观看
+ 
+-    /// 右上角那颗全屏入口（频道栏旁边和单独看时共用）
++    /// 横屏全屏入口那颗按钮（放在右下工具条上方）
+     private var theaterEntry: some View {
+         Button { enterTheater() } label: {
+             Image(systemName: "arrow.up.left.and.arrow.down.right").font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
 diff --git a/Awe/Feed/WatchTools.swift b/Awe/Feed/WatchTools.swift
 index a0e744a..cd2d6e7 100644
 --- a/Awe/Feed/WatchTools.swift
@@ -210,6 +218,68 @@ index a0e744a..cd2d6e7 100644
          guard let post = model.current, post.live == nil else { return head + [settings] }
  
          let tools = PostTools(post: post, model: model, client: client, router: router)
+diff --git a/Awe/Shared/Ambient.swift b/Awe/Shared/Ambient.swift
+index e61ffbe..58907ba 100644
+--- a/Awe/Shared/Ambient.swift
++++ b/Awe/Shared/Ambient.swift
+@@ -8,7 +8,7 @@ final class AmbientView: UIView {
+     /// 还没有封面时的底色
+     static let base = UIColor.page.resolvedColor(with: .init(userInterfaceStyle: .dark))
+     private let image = UIImageView()
+-    private var url: URL?
++    private var key: String?
+ 
+     override init(frame: CGRect) {
+         super.init(frame: frame)
+@@ -22,20 +22,22 @@ final class AmbientView: UIView {
+ 
+     override func layoutSubviews() { super.layoutSubviews(); image.frame = bounds.insetBy(dx: -40, dy: -40) }
+ 
+-    /// 新颜色算好了才换，中间不闪回底色
+-    func show(_ u: URL?) {
+-        guard let u, u != url else { return }
+-        url = u
++    /// 新颜色算好了才换，中间不闪回底色。blur 是模糊度 0~1，默认三成
++    func show(_ u: URL?, blur: CGFloat = 0.3) {
++        guard let u else { return }
++        let k = "\(u.absoluteString)|\(blur)"
++        guard k != key else { return }
++        key = k
+         Task { [weak self] in
+             var small: UIImage?
+             for wait in [0, 1, 4] where small == nil {
+                 try? await Task.sleep(for: .seconds(wait))
+-                guard self?.url == u else { return }
++                guard self?.key == k else { return }
+                 small = await ImageStore.shared.image(u, pixels: 64)
+             }
+             guard let small else { return }
+-            let soft = await Task.detached(priority: .utility) { Self.soften(small) }.value
+-            guard let self, self.url == u else { return }
++            let soft = await Task.detached(priority: .utility) { Self.soften(small, blur: blur) }.value
++            guard let self, self.key == k else { return }
+             UIView.transition(with: self.image, duration: 0.35, options: [.transitionCrossDissolve, .allowUserInteraction]) { self.image.image = soft }
+         }
+     }
+@@ -44,7 +46,7 @@ final class AmbientView: UIView {
+     nonisolated private static let context = CIContext(options: [.cacheIntermediates: false, .workingColorSpace: NSNull()])
+ 
+     /// 不管封面是黑是白，出来的平均亮度都差不多：暗的提亮到看得出颜色，亮的压到白字清楚
+-    nonisolated private static func soften(_ img: UIImage) -> UIImage? {
++    nonisolated private static func soften(_ img: UIImage, blur: CGFloat) -> UIImage? {
+         guard let input = CIImage(image: img) else { return nil }
+         var px = [UInt8](repeating: 0, count: 4)
+         let mean = input.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: input.extent)])
+@@ -52,7 +54,8 @@ final class AmbientView: UIView {
+         let c = px.prefix(3).map { CGFloat($0) / 255 }
+         let light = max(0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2], 0.02)
+         let gain = min(0.23 / light, 4), keep = 0.6
+-        let out = input.clampedToExtent().applyingGaussianBlur(sigma: 9).cropped(to: input.extent)
++        // 模糊度按比例换算：满格 sigma 30，八成五就是 25.5（图本身只有 64 像素宽，已经很糊）
++        let out = input.clampedToExtent().applyingGaussianBlur(sigma: Double(min(max(blur, 0), 1)) * 30).cropped(to: input.extent)
+             .applyingFilter("CIColorMatrix", parameters: [
+                 "inputRVector": CIVector(x: gain * keep, y: 0, z: 0, w: 0),
+                 "inputGVector": CIVector(x: 0, y: gain * keep, z: 0, w: 0),
 diff --git a/Awe/Shared/ToolStrip.swift b/Awe/Shared/ToolStrip.swift
 index f791360..2ce47e4 100644
 --- a/Awe/Shared/ToolStrip.swift
@@ -223,3 +293,17 @@ index f791360..2ce47e4 100644
      }
  
      @ViewBuilder private func cell(_ item: ToolItem, isTarget: Bool) -> some View {
+diff --git a/Packages/AweCore/Sources/AweCore/Media/DYStreamCache.swift b/Packages/AweCore/Sources/AweCore/Media/DYStreamCache.swift
+index 496fc88..0aa98d6 100644
+--- a/Packages/AweCore/Sources/AweCore/Media/DYStreamCache.swift
++++ b/Packages/AweCore/Sources/AweCore/Media/DYStreamCache.swift
+@@ -41,7 +41,8 @@ enum DYVideoQuality: String, CaseIterable, Identifiable {
+     var target: Int? { self == .auto ? nil : Int(rawValue) }
+ 
+     static func stored(cellular: Bool) -> DYVideoQuality {
+-        UserDefaults.standard.string(forKey: cellular ? cellularKey : wifiKey).flatMap(DYVideoQuality.init(rawValue:)) ?? .auto
++        // 没存过设置时：Wi-Fi 默认 1080p，蜂窝默认自动；用户手动选过就按存的来
++        UserDefaults.standard.string(forKey: cellular ? cellularKey : wifiKey).flatMap(DYVideoQuality.init(rawValue:)) ?? (cellular ? .auto : .p1080)
+     }
+     static var current: DYVideoQuality { stored(cellular: DYNetPath.shared.cellular) }
+ 
