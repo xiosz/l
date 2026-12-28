@@ -1,18 +1,27 @@
 workflows:
-  awe-ipa:
-    name: Awe unsigned IPA
+  awe-clear-glass:
+    name: Awe clear glass IPA
     instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
       xcode: 27.2
     cache:
       cache_paths:
-        - build/cache
+        - upstream/build/cache
     scripts:
-      - name: Install XcodeGen
-        script: brew install xcodegen
+      - name: Clone upstream and apply patch
+        script: |
+          git clone --depth 1 https://github.com/huami1314/Awe upstream
+          cd upstream
+          git apply ../awe-clear-glass.patch
+      - name: Install xcodegen
+        script: brew install xcodegen || true
       - name: Build unsigned IPA
-        script: sh scripts/build-ipa.sh && cp build/Awe.ipa build/Awe.zip
+        script: |
+          cd upstream
+          sh scripts/build-ipa.sh
+          cp build/Awe.ipa ../Awe.ipa
+          cp build/Awe.ipa ../Awe.zip
     artifacts:
-      - build/Awe.ipa
-      - build/Awe.zip
+      - Awe.ipa
+      - Awe.zip

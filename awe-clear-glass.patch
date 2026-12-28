@@ -1,0 +1,61 @@
+diff --git a/Awe/Feed/CornerButtons.swift b/Awe/Feed/CornerButtons.swift
+index 94bf2fa..9e9774f 100644
+--- a/Awe/Feed/CornerButtons.swift
++++ b/Awe/Feed/CornerButtons.swift
+@@ -46,7 +46,7 @@ struct CornerButtons: View {
+         }
+         .font(.system(size: 18, weight: .medium)).foregroundStyle(.white)
+         .animation(.smooth(duration: 0.2), value: isOpen)
+-        .glassEffect(.regular, in: .capsule)
++        .glassEffect(.clear.interactive(), in: .capsule)
+         .opacity(isShown ? 1 : 0)
+         .animation(.smooth(duration: 0.2), value: isShown)
+     }
+diff --git a/Awe/Feed/FeedCell.swift b/Awe/Feed/FeedCell.swift
+index 415b1ad..9d193a1 100644
+--- a/Awe/Feed/FeedCell.swift
++++ b/Awe/Feed/FeedCell.swift
+@@ -293,7 +293,7 @@ final class FeedCell: UICollectionViewCell {
+         let size = Self.mediaSize(aspect: aspect, in: CGSize(width: stage.width + systemRight, height: stage.height), strip: systemRight, cropping: obstruction == 0)
+         // 画面上下有留边时往上挪一点，不放正中间：上面留四成、下面留六成（给文案和玻璃条），和抖音一样
+         let roomy = stage.height - size.height
+-        let mid = obstruction == 0 && roomy > 40 ? stage.minY + size.height / 2 + roomy * 0.4 : stage.midY
++        let mid = stage.midY
+         // 比系统栏左边还宽的，按整块屏居中
+         let midX = size.width > stage.width + 1 ? stage.midX + systemRight / 2 : stage.midX
+         return CGRect(x: aside(midX - size.width / 2, size.width, in: stage), y: mid - size.height / 2, width: size.width, height: size.height)
+diff --git a/Awe/Feed/SpeedHold.swift b/Awe/Feed/SpeedHold.swift
+index 55d0466..182fd06 100644
+--- a/Awe/Feed/SpeedHold.swift
++++ b/Awe/Feed/SpeedHold.swift
+@@ -60,7 +60,7 @@ struct SpeedHold: UIGestureRecognizerRepresentable {
+             switch c.mode {
+             case .wheel: wheel.moved(at)
+             case .speed:
+-                let down = at.y - c.origin.y > Self.pull
++                let down = abs(at.y - c.origin.y) > Self.pull
+                 if down != locks { locks = down; c.hit.impactOccurred(intensity: 0.7) }
+                 // 往下锁的时候手会歪，挡位不再跟着变
+                 guard !down else { return }
+@@ -106,7 +106,7 @@ struct SpeedLabel: View {
+             Image(systemName: locks ? "lock.fill" : "forward.fill").font(.footnote).contentTransition(.symbolEffect(.replace))
+                 .frame(width: 20)
+             Text(speed.speed).font(.title3.weight(.semibold)).monospacedDigit().contentTransition(.numericText(value: Double(speed)))
+-            Text(locks ? "松手后保持" : "左右换挡，下滑锁定").font(.footnote).foregroundStyle(.white.opacity(0.65)).contentTransition(.opacity)
++            Text(locks ? "松手后保持" : "左右换挡，上下滑锁定").font(.footnote).foregroundStyle(.white.opacity(0.65)).contentTransition(.opacity)
+         }
+         .foregroundStyle(.white)
+         .animation(.snappy(duration: 0.18), value: speed)
+diff --git a/Awe/Shared/ToolStrip.swift b/Awe/Shared/ToolStrip.swift
+index f791360..2ce47e4 100644
+--- a/Awe/Shared/ToolStrip.swift
++++ b/Awe/Shared/ToolStrip.swift
+@@ -116,7 +116,7 @@ struct ToolStrip: View {
+                 if let target { Circle().fill(.white).frame(width: 38, height: 38).offset(y: CGFloat(target) * cellHeight + (cellHeight - 38) / 2 + 1) }
+             }
+             .frame(width: Self.width, height: height)
+-            .glassEffect(.regular, in: .capsule)
++            .glassEffect(.clear.interactive(), in: .capsule)
+     }
+ 
+     @ViewBuilder private func cell(_ item: ToolItem, isTarget: Bool) -> some View {
