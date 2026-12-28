@@ -127,7 +127,7 @@ index 55d0466..721f803 100644
          .foregroundStyle(.white)
          .animation(.snappy(duration: 0.18), value: speed)
 diff --git a/Awe/Feed/WatchScreen.swift b/Awe/Feed/WatchScreen.swift
-index f6e4ab7..9daf497 100644
+index f6e4ab7..8187ba0 100644
 --- a/Awe/Feed/WatchScreen.swift
 +++ b/Awe/Feed/WatchScreen.swift
 @@ -218,7 +218,6 @@ struct WatchScreen: View {
@@ -162,7 +162,7 @@ index f6e4ab7..9daf497 100644
 -                      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
 -                      .transition(.opacity)
 -              }
-+              theaterButton(width: width, full: full, safe: safe, theater: theater)
++              theaterButton(width: width, full: full, safe: safe, theater: theater, folded: fold != nil)
                // 全屏看时的退出，和底下那一条一起进出
                if theater {
                    Button { Orientation.shared.turn(landscape: false) } label: {
@@ -186,9 +186,9 @@ index f6e4ab7..9daf497 100644
 +
 +    /// 横屏全屏入口那颗按钮（放在右下工具条上方）
 +    /// 横屏视频的全屏入口：放在右下工具条正上方，拇指顺手
-+    @ViewBuilder private func theaterButton(width: CGFloat, full: CGFloat, safe: EdgeInsets, theater: Bool) -> some View {
++    @ViewBuilder private func theaterButton(width: CGFloat, full: CGFloat, safe: EdgeInsets, theater: Bool, folded: Bool) -> some View {
 +        if isWideVideo, Orientation.shared.isSlab, !theater, !isClean, !showsPanel, !writes, sheetHeight <= 40, scrub == nil {
-+            if fold == nil, !hasStrip {
++            if !folded, !hasStrip {
 +                let isBeside = (width - 460) / 2 > CornerButtons.size.width + 24
 +                let bottom = full - Self.barBottom(safe) - (isBeside ? 0 : 54 + 12)
 +                let stripTop = bottom - (isMain ? CornerButtons.size.height / 2 : CornerButtons.size.height)
