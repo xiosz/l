@@ -670,7 +670,7 @@ index a0e744a..05d2be2 100644
  }
  
 diff --git a/Awe/Live/LiveChatList.swift b/Awe/Live/LiveChatList.swift
-index 539192e..a3b0c75 100644
+index 539192e..510a1e5 100644
 --- a/Awe/Live/LiveChatList.swift
 +++ b/Awe/Live/LiveChatList.swift
 @@ -19,7 +19,7 @@ struct LiveChatList: View {
@@ -678,7 +678,7 @@ index 539192e..a3b0c75 100644
              ScrollView {
                  VStack(alignment: .leading, spacing: 5) {
 -                    ForEach(held ?? chat.messages) { m in
-+                    ForEach((held ?? chat.messages).filter { $0.kind != .gift }) { m in
++                    ForEach((held ?? chat.messages).filter { $0.kind != .gift && !$0.text.hasPrefix("送出了") }) { m in
                          LiveLine(message: m).transition(.move(edge: .bottom).combined(with: .opacity))
                      }
                  }
@@ -709,7 +709,7 @@ index 539192e..a3b0c75 100644
 +struct LiveGiftStrip: View {
 +    let chat: LiveChat
 +    var body: some View {
-+        let gifts = Array(chat.messages.filter { $0.kind == .gift }.suffix(2))
++        let gifts = Array(chat.messages.filter { $0.kind == .gift || $0.text.hasPrefix("送出了") }.suffix(2))
 +        if !gifts.isEmpty {
 +            VStack(alignment: .leading, spacing: 6) {
 +                ForEach(gifts) { m in
@@ -731,7 +731,7 @@ index 539192e..a3b0c75 100644
 +    }
 +}
 diff --git a/Awe/Live/LiveRoomScreen.swift b/Awe/Live/LiveRoomScreen.swift
-index 9b4b8ad..feecad6 100644
+index 9b4b8ad..8d85898 100644
 --- a/Awe/Live/LiveRoomScreen.swift
 +++ b/Awe/Live/LiveRoomScreen.swift
 @@ -100,6 +100,7 @@ private struct LivePage: View {
@@ -742,19 +742,18 @@ index 9b4b8ad..feecad6 100644
  
      /// 画面和各块内容放哪儿
      private struct Plan {
-@@ -171,6 +172,11 @@ private struct LivePage: View {
-             if !isClear {
-                 Group {
-                     header.frame(width: p.top.width, height: p.top.height).offset(x: p.top.minX, y: p.top.minY)
-+                    if let dbg = chat.pkDebug {
-+                        Text(dbg).font(.system(size: 10, design: .monospaced)).foregroundStyle(.yellow)
-+                            .padding(8).background(.black.opacity(0.6), in: .rect(cornerRadius: 10))
-+                            .frame(width: p.top.width, alignment: .leading).offset(x: p.top.minX, y: p.top.maxY + 8)
-+                    }
-                     talk(p).frame(width: p.talk.width, height: p.talk.height, alignment: .bottomLeading).offset(x: p.talk.minX, y: p.talk.minY)
-                     if p.splitsActions {
-                         actions.frame(width: p.edge, height: p.talk.maxY, alignment: .bottomTrailing).allowsHitTesting(!writes).opacity(writes ? 0 : 1)
-@@ -193,7 +199,8 @@ private struct LivePage: View {
+@@ -117,8 +118,8 @@ private struct LivePage: View {
+     private var plan: Plan {
+         let aspect = player.size.map { $0.width / max($0.height, 1) } ?? (room.isPortrait ? 9.0 / 16 : 16.0 / 9)
+         let stage = fold?.first ?? CGRect(origin: .zero, size: box)
+-        let size = FeedCell.mediaSize(aspect: aspect, in: stage.size)
+-        var media = CGRect(x: stage.midX - size.width / 2, y: stage.midY - size.height / 2, width: size.width, height: size.height)
++        let size = CGSize(width: stage.width, height: min(stage.width / max(aspect, 0.1), stage.height))
++        var media = CGRect(x: stage.minX, y: stage.midY - size.height / 2, width: size.width, height: size.height)
+         // 状态栏收起来以后，内屏四边都能用；外屏右上角有摄像头孔，只有顶上那行要让。横着拿的普通 iPhone 两边照让
+         let isRoomy = min(box.width, box.height) > 600, isUpright = box.height > box.width
+         let left = isRoomy ? 12 : max(safe.leading, 12), top = isRoomy ? 14 : max(safe.top, 14)
+@@ -193,7 +194,8 @@ private struct LivePage: View {
              guard isCurrent, client.session == .signedIn else { return }
              isFollowed = await client.isFollowing(room.owner)
          }
@@ -764,7 +763,7 @@ index 9b4b8ad..feecad6 100644
          .onChange(of: client.generation) { if isCurrent { chat.reload() } }
          // 打开多任务切换器时先停住，回来接着放最新的画面；退到后台就断开，回来重新连
          .onChange(of: phase) { old, new in
-@@ -297,7 +304,7 @@ private struct LivePage: View {
+@@ -297,7 +299,7 @@ private struct LivePage: View {
  
      @ViewBuilder private func audience(_ faces: Int) -> some View {
          let viewers = chat.viewers.prefix(faces)
@@ -773,16 +772,16 @@ index 9b4b8ad..feecad6 100644
          if !count.isEmpty {
              HStack(spacing: 7) {
                  if !viewers.isEmpty {
-@@ -323,6 +330,8 @@ private struct LivePage: View {
- 
-     private func talk(_ p: Plan) -> some View {
-         VStack(alignment: .leading, spacing: 10) {
-+            // 上下两个区域：上送礼独立区，下消息区（消息区不含送礼）
-+            LiveGiftStrip(chat: chat)
-             if !flies {
-                 LiveChatList(chat: chat).gesture(taps).frame(minWidth: 0, maxWidth: 420, minHeight: writes ? 130 : 0, maxHeight: .infinity, alignment: .bottomLeading)
+@@ -328,6 +330,8 @@ private struct LivePage: View {
                      // 竖屏时右边留一条，不把人全盖住
-@@ -362,6 +371,11 @@ private struct LivePage: View {
+                     .padding(.trailing, p.talk.width > 330 && fold == nil && p.media.maxY > p.talk.minY ? p.talk.width * 0.18 : 0)
+             }
++            // 上下两个区域：上消息区（不含送礼），下送礼独立区
++            LiveGiftStrip(chat: chat)
+             Group { if writes, isCurrent {
+                 DanmakuBar(placeholder: "说点什么") { try await chat.send($0) } close: { withAnimation(.smooth(duration: 0.3)) { writes = false } }
+                     .transition(.blurReplace)
+@@ -362,6 +366,11 @@ private struct LivePage: View {
                  .modifier(Round())
              ShareLink(item: room.webURL, subject: Text(room.owner.name), message: Text(room.title)) { Label("分享", systemImage: "arrowshape.turn.up.right.fill") }
                  .modifier(Round())
@@ -1148,55 +1147,13 @@ index 2480f81..9dfee13 100644
          if let edge {
              // 画面上方有黑边：弹幕排在黑边下部、紧挨画面上沿往上排（不贴顶，离顶部胶囊远点）
 diff --git a/Packages/AweCore/Sources/AweCore/Live/DYLiveIM.swift b/Packages/AweCore/Sources/AweCore/Live/DYLiveIM.swift
-index 71a858a..51f71e1 100644
+index 71a858a..236ac2d 100644
 --- a/Packages/AweCore/Sources/AweCore/Live/DYLiveIM.swift
 +++ b/Packages/AweCore/Sources/AweCore/Live/DYLiveIM.swift
-@@ -101,13 +101,20 @@ struct DYLiveRoomStats: Equatable {
-     var likeTotal: Int? = nil
-     var online: Int? = nil
-     var topViewers: [String]? = nil
-+    var pkDebug: String? = nil
- 
--    var isEmpty: Bool { likeTotal == nil && online == nil && topViewers == nil }
-+    var isEmpty: Bool { likeTotal == nil && online == nil && topViewers == nil && pkDebug == nil }
- 
-     mutating func apply(_ u: DYLiveRoomStats) {
-         if let v = u.likeTotal { likeTotal = max(v, likeTotal ?? 0) }   // 点赞只增不减（乱序的旧帧不能把数字拉回去）
-         if let v = u.online { online = v }
-         if let v = u.topViewers { topViewers = v }
-+        if let v = u.pkDebug {
-+            // 每种对战消息各留最新一条，避免配置消息把分数消息顶掉
-+            var lines = (pkDebug ?? "").components(separatedBy: "\n\n").filter { !$0.isEmpty && !$0.hasPrefix(v.components(separatedBy: "\n").first ?? "") }
-+            lines.append(v)
-+            pkDebug = lines.suffix(3).joined(separator: "\n\n")
-+        }
-     }
- 
-     /// 官方写法：一万以下原数，以上「1.2万」
-@@ -177,10 +184,27 @@ enum DYLiveIM {
-             let avatars = p.subs(2).compactMap { imageURL($0.sub(1)?.sub(9)) }
-             return DYLiveRoomStats(topViewers: Array(avatars.prefix(3)))
-         default:
-+            // PK 调试：连麦对战类消息把所有数字字段倒出来，校准分数在哪个字段
-+            if method.contains("Battle") || method.contains("LinkMic") || method.contains("Armies") {
-+                return DYLiveRoomStats(pkDebug: method + "\n" + dump(p, path: "", depth: 0).joined(separator: " "))
-+            }
-             return nil
+@@ -181,6 +181,7 @@ enum DYLiveIM {
          }
      }
  
-+    static func dump(_ p: DYLivePB.Fields, path: String, depth: Int) -> [String] {
-+        guard depth < 6 else { return [] }
-+        var out: [String] = []
-+        for n in p.keys.sorted() where !(depth == 0 && n == 1) {
-+            for v in p[n] ?? [] {
-+                let here = path.isEmpty ? "\(n)" : "\(path).\(n)"
-+                if let i = v.int { if i < 1_000_000_000_000 { out.append("\(here)=\(i)") } }
-+                else if let d = v.data, let sub = DYLivePB.decode(d) { out += dump(sub, path: here, depth: depth + 1) }
-+            }
-+        }
-+        return Array(out.prefix(120))
-+    }
 +
      /// 用户的徽章（field 21，repeated Image；图里 3 高 4 宽）。最多 3 个，跟官方一样排在昵称前
      static func badges(_ user: DYLivePB.Fields?) -> [DYLiveBadge] {
@@ -1215,32 +1172,3 @@ index 496fc88..0aa98d6 100644
      }
      static var current: DYVideoQuality { stored(cellular: DYNetPath.shared.cellular) }
  
-diff --git a/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift b/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift
-index e5279a2..50bf088 100644
---- a/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift
-+++ b/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift
-@@ -47,6 +47,7 @@ public final class LiveChat {
-     public private(set) var likes: Int?
-     /// 排在最前面的三位观众的头像
-     public private(set) var viewers: [URL] = []
-+    public private(set) var pkDebug: String?
-     public private(set) var speaking: Speaking = .loading
-     public private(set) var hasEnded = false
-     private(set) var track: DanmakuTrack?
-@@ -85,7 +86,7 @@ public final class LiveChat {
-         visit = UUID()
-         track = DanmakuTrack(live: room)
-         messages = []; list = []; pending = []; stats = .init()
--        passing = nil; online = nil; likes = nil; viewers = []
-+        passing = nil; online = nil; likes = nil; viewers = []; pkDebug = nil
-         speaking = .loading
-         hasEnded = false
-         hasRaw = false
-@@ -152,6 +153,7 @@ public final class LiveChat {
-         if let v = stats.online, v != online { online = v }
-         if let v = stats.likeTotal, v != likes { likes = v }
-         if let v = stats.topViewers?.compactMap(URL.init(string:)), v != viewers { viewers = v }
-+        if let v = stats.pkDebug, v != pkDebug { pkDebug = v }
-         guard !events.isEmpty else { return }
-         if events.contains(where: { $0.kind == .ended }) { hasEnded = true }
-         let (fresh, last) = DYLiveIM.split(events)
