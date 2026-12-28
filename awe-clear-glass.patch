@@ -662,7 +662,7 @@ index a0e744a..05d2be2 100644
  }
  
 diff --git a/Awe/Live/LiveChatList.swift b/Awe/Live/LiveChatList.swift
-index 539192e..7e317e8 100644
+index 539192e..f8a4601 100644
 --- a/Awe/Live/LiveChatList.swift
 +++ b/Awe/Live/LiveChatList.swift
 @@ -19,7 +19,7 @@ struct LiveChatList: View {
@@ -698,7 +698,7 @@ index 539192e..7e317e8 100644
      let url: URL
      @State private var image: UIImage?
      var body: some View {
-@@ -132,3 +132,29 @@ struct FlyingChat: UIViewRepresentable {
+@@ -132,3 +132,41 @@ struct FlyingChat: UIViewRepresentable {
          override func layoutSubviews() { super.layoutSubviews(); lines.frame = CGRect(x: 0, y: 0, width: bounds.width - right, height: bounds.height) }
      }
  }
@@ -706,9 +706,11 @@ index 539192e..7e317e8 100644
 +/// 送礼独立区：画面下方、消息区上方，最新两条上下排（参考抖音直播间）
 +struct LiveGiftStrip: View {
 +    let chat: LiveChat
++    @State private var shownID: String?
++    @State private var visible = false
 +    var body: some View {
 +        let gifts = Array(chat.messages.filter { $0.kind == .gift || $0.text.hasPrefix("送出了") }.suffix(2))
-+        if !gifts.isEmpty {
++        if visible, !gifts.isEmpty {
 +            VStack(alignment: .leading, spacing: 6) {
 +                ForEach(gifts) { m in
 +                    HStack(spacing: 6) {
@@ -726,10 +728,20 @@ index 539192e..7e317e8 100644
 +            }
 +            .animation(.smooth(duration: 0.3), value: gifts.last?.id)
 +        }
++        // 送礼消息 3 秒后隐藏，新送礼再出现
++        .onChange(of: gifts.last?.id) { _, id in
++            guard let id, id != shownID else { return }
++            shownID = id
++            withAnimation(.smooth(duration: 0.25)) { visible = true }
++            Task { @MainActor in
++                try? await Task.sleep(for: .seconds(3))
++                if shownID == id { withAnimation(.smooth(duration: 0.25)) { visible = false } }
++            }
++        }
 +    }
 +}
 diff --git a/Awe/Live/LiveRoomScreen.swift b/Awe/Live/LiveRoomScreen.swift
-index 9b4b8ad..53f8fa1 100644
+index 9b4b8ad..ec8261b 100644
 --- a/Awe/Live/LiveRoomScreen.swift
 +++ b/Awe/Live/LiveRoomScreen.swift
 @@ -100,6 +100,7 @@ private struct LivePage: View {
@@ -755,11 +767,11 @@ index 9b4b8ad..53f8fa1 100644
          let foot = safe.bottom > 60 ? safe.bottom + 8 : max(safe.bottom - 12, 12)
          let bar = CGRect(x: left, y: top, width: box.width - left - (isRoomy ? 12 : max(safe.trailing, 12)), height: 44)
 +        // 画面顶部与原版齐平：作者栏下方开始，不居中留白
-+        if size.height < stage.height - 1 { media.origin.y = bar.maxY + 20 }
++        media.origin.y = bar.maxY + 20
          // 键盘出来后从底往上至少留这么高，不够就往画面上叠
          func talk(x: CGFloat, y: CGFloat, width: CGFloat) -> CGRect {
              let y = max(min(y, box.height - foot - 190), top + 52)
-@@ -147,12 +151,14 @@ private struct LivePage: View {
+@@ -147,20 +151,22 @@ private struct LivePage: View {
          }
          if size.height < box.height * 0.6 {
              // 竖着看横屏直播：画面在上，底下整块是聊天
@@ -770,12 +782,22 @@ index 9b4b8ad..53f8fa1 100644
          }
          let isWide = box.width > box.height
 -        let y = max(box.height * (isWide ? 0.5 : 0.58), bar.maxY + 12)
+-        return Plan(media: media, top: bar, talk: talk(x: left, y: y, width: isWide ? 320 : box.width - left - right), splitsActions: isWide, edge: box.width - right)
 +        // 弹幕自动避让画面：画面没占满时弹幕排在画面下方，画面铺满时才叠在画面下部（抖音样式）
 +        let below = media.maxY + 8
 +        let y = below < box.height * 0.62 ? max(below, bar.maxY + 12) : max(box.height * (isWide ? 0.5 : 0.58), bar.maxY + 12)
-         return Plan(media: media, top: bar, talk: talk(x: left, y: y, width: isWide ? 320 : box.width - left - right), splitsActions: isWide, edge: box.width - right)
++        return Plan(media: media, top: bar, talk: talk(x: max(left, media.minX), y: y, width: isWide ? 320 : min(box.width - left - right, media.width)), splitsActions: isWide, edge: box.width - right)
      }
  
+     var body: some View {
+         let p = plan
+         ZStack(alignment: .topLeading) {
+             ZStack {
+-                Ambient(url: room.cover)
++                Color(red: 0.09, green: 0.09, blue: 0.13)
+                 picture.frame(width: p.media.width, height: p.media.height).clipped().position(x: p.media.midX, y: p.media.midY)
+             }
+             .contentShape(.rect)
 @@ -193,7 +199,8 @@ private struct LivePage: View {
              guard isCurrent, client.session == .signedIn else { return }
              isFollowed = await client.isFollowing(room.owner)
