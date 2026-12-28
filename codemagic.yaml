@@ -12,6 +12,7 @@ workflows:
       - name: Install XcodeGen
         script: brew install xcodegen
       - name: Build unsigned IPA
-        script: sh scripts/build-ipa.sh
+        script: sh scripts/build-ipa.sh && cp build/Awe.ipa build/Awe.zip
     artifacts:
       - build/Awe.ipa
+      - build/Awe.zip
