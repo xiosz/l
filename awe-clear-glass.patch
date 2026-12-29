@@ -662,7 +662,7 @@ index a0e744a..05d2be2 100644
  }
  
 diff --git a/Awe/Live/LiveChatList.swift b/Awe/Live/LiveChatList.swift
-index 539192e..8fa1989 100644
+index 539192e..62518b6 100644
 --- a/Awe/Live/LiveChatList.swift
 +++ b/Awe/Live/LiveChatList.swift
 @@ -19,7 +19,7 @@ struct LiveChatList: View {
@@ -698,7 +698,7 @@ index 539192e..8fa1989 100644
      let url: URL
      @State private var image: UIImage?
      var body: some View {
-@@ -132,3 +132,41 @@ struct FlyingChat: UIViewRepresentable {
+@@ -132,3 +132,38 @@ struct FlyingChat: UIViewRepresentable {
          override func layoutSubviews() { super.layoutSubviews(); lines.frame = CGRect(x: 0, y: 0, width: bounds.width - right, height: bounds.height) }
      }
  }
@@ -706,12 +706,9 @@ index 539192e..8fa1989 100644
 +/// 送礼独立区：画面下方、消息区上方，最新两条上下排（参考抖音直播间）
 +struct LiveGiftStrip: View {
 +    let chat: LiveChat
-+    @State private var shownID: String?
-+    @State private var visible = false
 +    var body: some View {
 +        let gifts = Array(chat.messages.filter { $0.kind == .gift || $0.text.hasPrefix("送出了") }.suffix(2))
-+        Group {
-+        if visible, !gifts.isEmpty {
++        if !gifts.isEmpty {
 +            VStack(alignment: .leading, spacing: 6) {
 +                ForEach(gifts) { m in
 +                    HStack(spacing: 6) {
