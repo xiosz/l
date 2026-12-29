@@ -690,7 +690,7 @@ index 539192e..ccdadad 100644
      @State private var image: UIImage?
      var body: some View {
 diff --git a/Awe/Live/LiveRoomScreen.swift b/Awe/Live/LiveRoomScreen.swift
-index 9b4b8ad..5e986af 100644
+index 9b4b8ad..0d85c71 100644
 --- a/Awe/Live/LiveRoomScreen.swift
 +++ b/Awe/Live/LiveRoomScreen.swift
 @@ -100,6 +100,7 @@ private struct LivePage: View {
@@ -732,7 +732,18 @@ index 9b4b8ad..5e986af 100644
                  picture.frame(width: p.media.width, height: p.media.height).clipped().position(x: p.media.midX, y: p.media.midY)
              }
              .contentShape(.rect)
-@@ -193,7 +197,8 @@ private struct LivePage: View {
+@@ -171,6 +175,10 @@ private struct LivePage: View {
+             if !isClear {
+                 Group {
+                     header.frame(width: p.top.width, height: p.top.height).offset(x: p.top.minX, y: p.top.minY)
++                    Text("诊断 送礼帧\(chat.diagGiftRaw) 解析\(chat.diagGiftParsed) 总\(chat.diagTotal)")
++                        .font(.caption2.monospacedDigit()).foregroundStyle(.yellow)
++                        .padding(.horizontal, 8).padding(.vertical, 3).background(.black.opacity(0.5), in: .capsule)
++                        .offset(x: p.top.minX, y: p.top.maxY + 6)
+                     talk(p).frame(width: p.talk.width, height: p.talk.height, alignment: .bottomLeading).offset(x: p.talk.minX, y: p.talk.minY)
+                     if p.splitsActions {
+                         actions.frame(width: p.edge, height: p.talk.maxY, alignment: .bottomTrailing).allowsHitTesting(!writes).opacity(writes ? 0 : 1)
+@@ -193,7 +201,8 @@ private struct LivePage: View {
              guard isCurrent, client.session == .signedIn else { return }
              isFollowed = await client.isFollowing(room.owner)
          }
@@ -742,7 +753,7 @@ index 9b4b8ad..5e986af 100644
          .onChange(of: client.generation) { if isCurrent { chat.reload() } }
          // 打开多任务切换器时先停住，回来接着放最新的画面；退到后台就断开，回来重新连
          .onChange(of: phase) { old, new in
-@@ -297,7 +302,7 @@ private struct LivePage: View {
+@@ -297,7 +306,7 @@ private struct LivePage: View {
  
      @ViewBuilder private func audience(_ faces: Int) -> some View {
          let viewers = chat.viewers.prefix(faces)
@@ -751,7 +762,7 @@ index 9b4b8ad..5e986af 100644
          if !count.isEmpty {
              HStack(spacing: 7) {
                  if !viewers.isEmpty {
-@@ -362,6 +367,11 @@ private struct LivePage: View {
+@@ -362,6 +371,11 @@ private struct LivePage: View {
                  .modifier(Round())
              ShareLink(item: room.webURL, subject: Text(room.owner.name), message: Text(room.title)) { Label("分享", systemImage: "arrowshape.turn.up.right.fill") }
                  .modifier(Round())
@@ -1142,3 +1153,44 @@ index 496fc88..0aa98d6 100644
      }
      static var current: DYVideoQuality { stored(cellular: DYNetPath.shared.cellular) }
  
+diff --git a/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift b/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift
+index e5279a2..d0f4a34 100644
+--- a/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift
++++ b/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift
+@@ -41,6 +41,10 @@ public final class LiveChat {
+     public enum Speaking: Equatable, Sendable { case loading, ready, needsLogin, unavailable(String) }
+ 
+     public private(set) var messages: [Message] = []
++    /// 临时诊断：原始送礼帧数 / 解析出送礼数 / 总消息数
++    public private(set) var diagGiftRaw = 0
++    public private(set) var diagGiftParsed = 0
++    public private(set) var diagTotal = 0
+     /// 谁来了、谁点了赞：只留最新一条，不进列表
+     public private(set) var passing: Message?
+     public private(set) var online: Int?
+@@ -84,7 +88,7 @@ public final class LiveChat {
+         self.room = room
+         visit = UUID()
+         track = DanmakuTrack(live: room)
+-        messages = []; list = []; pending = []; stats = .init()
++        messages = []; list = []; pending = []; stats = .init(); diagGiftRaw = 0; diagGiftParsed = 0; diagTotal = 0
+         passing = nil; online = nil; likes = nil; viewers = []
+         speaking = .loading
+         hasEnded = false
+@@ -127,11 +131,14 @@ public final class LiveChat {
+         // 热门直播间一秒几十条，解压和解析放后台
+         Task.detached(priority: .userInitiated) { [weak self] in
+             let r = DYLiveIM.events(fromFrame: raw, kind: kind)
+-            await self?.take(r.events, r.stats, visit)
++            await self?.take(r.events, r.stats, visit, methods: r.methods)
+         }
+     }
+ 
+-    private func take(_ events: [DYLiveIMEvent], _ s: DYLiveRoomStats, _ from: UUID) {
++    private func take(_ events: [DYLiveIMEvent], _ s: DYLiveRoomStats, _ from: UUID, methods: [String] = []) {
++        diagGiftRaw += methods.filter { $0.contains("Gift") }.count
++        diagGiftParsed += events.filter { $0.kind == .gift }.count
++        diagTotal += events.count
+         guard from == visit, room != nil else { return }
+         stats.apply(s)
+         if !events.isEmpty, !hasRaw { hasRaw = true; DYLiveModel.log("DDLIVEIM active n=\(events.count)") }
