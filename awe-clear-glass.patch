@@ -690,7 +690,7 @@ index 539192e..ccdadad 100644
      @State private var image: UIImage?
      var body: some View {
 diff --git a/Awe/Live/LiveRoomScreen.swift b/Awe/Live/LiveRoomScreen.swift
-index 9b4b8ad..23551e8 100644
+index 9b4b8ad..e1278a3 100644
 --- a/Awe/Live/LiveRoomScreen.swift
 +++ b/Awe/Live/LiveRoomScreen.swift
 @@ -100,6 +100,7 @@ private struct LivePage: View {
@@ -767,9 +767,9 @@ index 9b4b8ad..23551e8 100644
                  }
                  Text(count).font(.footnote.weight(.semibold)).monospacedDigit().lineLimit(1).contentTransition(.numericText())
 +                if let start = room.startTime, start > 0 {
-+                    TimelineView(.periodic(from: .now, by: 60)) { ctx in
-+                        let mins = max(0, Int(ctx.date.timeIntervalSince1970 - start) / 60)
-+                        Text(mins >= 60 ? "已播\(mins / 60)时\(mins % 60)分" : "已播\(mins)分")
++                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
++                        let secs = max(0, Int(ctx.date.timeIntervalSince1970 - start))
++                        Text(String(format: "已播%d:%02d:%02d", secs / 3600, secs / 60 % 60, secs % 60))
 +                            .font(.footnote).monospacedDigit().lineLimit(1)
 +                    }
 +                }
