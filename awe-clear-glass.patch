@@ -690,7 +690,7 @@ index 539192e..ccdadad 100644
      @State private var image: UIImage?
      var body: some View {
 diff --git a/Awe/Live/LiveRoomScreen.swift b/Awe/Live/LiveRoomScreen.swift
-index 9b4b8ad..f28b11d 100644
+index 9b4b8ad..cea9abf 100644
 --- a/Awe/Live/LiveRoomScreen.swift
 +++ b/Awe/Live/LiveRoomScreen.swift
 @@ -100,6 +100,7 @@ private struct LivePage: View {
@@ -755,7 +755,7 @@ index 9b4b8ad..f28b11d 100644
                      .transition(.opacity)
                  }
                  Text(count).font(.footnote.weight(.semibold)).monospacedDigit().lineLimit(1).contentTransition(.numericText())
-+                if let start = room.startTime, start > 0 {
++                if let start = room.startTime ?? chat.startTime, start > 0 {
 +                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
 +                        let secs = max(0, Int(ctx.date.timeIntervalSince1970 - start))
 +                        Text(String(format: "已播%d:%02d:%02d", secs / 3600, secs / 60 % 60, secs % 60))
@@ -1171,6 +1171,18 @@ index 71a858a..236ac2d 100644
      /// 用户的徽章（field 21，repeated Image；图里 3 高 4 宽）。最多 3 个，跟官方一样排在昵称前
      static func badges(_ user: DYLivePB.Fields?) -> [DYLiveBadge] {
          guard let user else { return [] }
+diff --git a/Packages/AweCore/Sources/AweCore/Live/DYLiveScripts.swift b/Packages/AweCore/Sources/AweCore/Live/DYLiveScripts.swift
+index 6942233..6a4d699 100644
+--- a/Packages/AweCore/Sources/AweCore/Live/DYLiveScripts.swift
++++ b/Packages/AweCore/Sources/AweCore/Live/DYLiveScripts.swift
+@@ -182,6 +182,7 @@ enum DYLiveScripts {
+     /// 截不到原始数据时，退回读页面上的聊天文字
+     static let lines = #"""
+     (() => {
++      if (!window.__ddStart) { const m = document.documentElement.innerHTML.match(/"(?:create_time|start_time)"\s*:\s*(1\d{9})/); if (m) window.__ddStart = Number(m[1]); }
+       const items = [...document.querySelectorAll('[class*="chatroom___item"]')].filter(e => !e.parentElement.closest('[class*="chatroom___item"]'));
+       const out = [];
+       for (const it of items) {
 diff --git a/Packages/AweCore/Sources/AweCore/Media/DYStreamCache.swift b/Packages/AweCore/Sources/AweCore/Media/DYStreamCache.swift
 index 496fc88..0aa98d6 100644
 --- a/Packages/AweCore/Sources/AweCore/Media/DYStreamCache.swift
@@ -1185,6 +1197,45 @@ index 496fc88..0aa98d6 100644
      }
      static var current: DYVideoQuality { stored(cellular: DYNetPath.shared.cellular) }
  
+diff --git a/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift b/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift
+index e5279a2..46f1a31 100644
+--- a/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift
++++ b/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift
+@@ -41,6 +41,8 @@ public final class LiveChat {
+     public enum Speaking: Equatable, Sendable { case loading, ready, needsLogin, unavailable(String) }
+ 
+     public private(set) var messages: [Message] = []
++    /// 开播时间（秒），从直播间网页数据里取
++    public private(set) var startTime: Double?
+     /// 谁来了、谁点了赞：只留最新一条，不进列表
+     public private(set) var passing: Message?
+     public private(set) var online: Int?
+@@ -84,7 +86,7 @@ public final class LiveChat {
+         self.room = room
+         visit = UUID()
+         track = DanmakuTrack(live: room)
+-        messages = []; list = []; pending = []; stats = .init()
++        messages = []; list = []; pending = []; stats = .init(); startTime = nil
+         passing = nil; online = nil; likes = nil; viewers = []
+         speaking = .loading
+         hasEnded = false
+@@ -166,7 +168,7 @@ public final class LiveChat {
+     private func poll(_ beat: Int) async {
+         guard let web = page.web else { return }
+         let visit = visit
+-        guard let r = try? await web.evaluateJavaScript("({items: \(DYLiveScripts.lines), state: \(DYLiveScripts.composer)})") as? [String: Any],
++        guard let r = try? await web.evaluateJavaScript("({items: \(DYLiveScripts.lines), state: \(DYLiveScripts.composer), start: window.__ddStart || null})") as? [String: Any],
+               visit == self.visit else { return }
+         let state = r["state"] as? [String: Any] ?? [:]
+         #if DEBUG
+@@ -180,6 +182,7 @@ public final class LiveChat {
+             else if let note = state["note"] as? String { .unavailable(note) }
+             else { .loading }
+         if now != speaking { speaking = now; DYLiveModel.log("DDCHAT composer=\(now)") }
++        if startTime == nil, let st = r["start"] as? Double, st > 0 { startTime = st }
+         guard !hasRaw, beat > 5, let rows = r["items"] as? [[String]] else { return }
+         let lines = rows.filter { $0.count == 2 }.map { row -> DYLiveIMEvent in
+             lineNumber += 1
 diff --git a/Packages/AweCore/Sources/AweCore/Public/Models.swift b/Packages/AweCore/Sources/AweCore/Public/Models.swift
 index 8dd2456..96ba2f2 100644
 --- a/Packages/AweCore/Sources/AweCore/Public/Models.swift
