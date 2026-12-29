@@ -372,7 +372,7 @@ index 55d0466..b83724a 100644
          .foregroundStyle(.white)
          .animation(.snappy(duration: 0.18), value: speed)
 diff --git a/Awe/Feed/WatchScreen.swift b/Awe/Feed/WatchScreen.swift
-index f6e4ab7..829878c 100644
+index f6e4ab7..20de1f8 100644
 --- a/Awe/Feed/WatchScreen.swift
 +++ b/Awe/Feed/WatchScreen.swift
 @@ -31,6 +31,10 @@ struct WatchScreen: View {
@@ -543,7 +543,7 @@ index f6e4ab7..829878c 100644
 +        }
          .onChange(of: model.current?.id) { writes = false; readsAll = false; showsTools = false; isZoomed = false }
          .onChange(of: showsPanel) { _, on in if on { showsTools = false } else { closePanel() } }
-+        .onChange(of: showsTools) { _, on in if !on, theater, theaterUI { showTheaterUI() } }
++        .onChange(of: showsTools) { _, on in if !on, isTheater, theaterUI { showTheaterUI() } }
      }
  
      /// 主要的四条流横着排，一次划一条；别的地方点进来的就这一条
