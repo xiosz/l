@@ -662,7 +662,7 @@ index a0e744a..05d2be2 100644
  }
  
 diff --git a/Awe/Live/LiveChatList.swift b/Awe/Live/LiveChatList.swift
-index 539192e..62518b6 100644
+index 539192e..7e317e8 100644
 --- a/Awe/Live/LiveChatList.swift
 +++ b/Awe/Live/LiveChatList.swift
 @@ -19,7 +19,7 @@ struct LiveChatList: View {
@@ -698,7 +698,7 @@ index 539192e..62518b6 100644
      let url: URL
      @State private var image: UIImage?
      var body: some View {
-@@ -132,3 +132,38 @@ struct FlyingChat: UIViewRepresentable {
+@@ -132,3 +132,29 @@ struct FlyingChat: UIViewRepresentable {
          override func layoutSubviews() { super.layoutSubviews(); lines.frame = CGRect(x: 0, y: 0, width: bounds.width - right, height: bounds.height) }
      }
  }
@@ -725,15 +725,6 @@ index 539192e..62518b6 100644
 +                }
 +            }
 +            .animation(.smooth(duration: 0.3), value: gifts.last?.id)
-+        }
-+        }
-+        // 送礼消息出现即显示、3 秒后隐藏（含进房时已有的），新送礼重新计时
-+        .task(id: gifts.last?.id) {
-+            guard let id = gifts.last?.id else { visible = false; return }
-+            shownID = id
-+            withAnimation(.smooth(duration: 0.25)) { visible = true }
-+            try? await Task.sleep(for: .seconds(3))
-+            if shownID == id { withAnimation(.smooth(duration: 0.25)) { visible = false } }
 +        }
 +    }
 +}
