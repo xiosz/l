@@ -690,7 +690,7 @@ index 539192e..ccdadad 100644
      @State private var image: UIImage?
      var body: some View {
 diff --git a/Awe/Live/LiveRoomScreen.swift b/Awe/Live/LiveRoomScreen.swift
-index 9b4b8ad..cea9abf 100644
+index 9b4b8ad..5e986af 100644
 --- a/Awe/Live/LiveRoomScreen.swift
 +++ b/Awe/Live/LiveRoomScreen.swift
 @@ -100,6 +100,7 @@ private struct LivePage: View {
@@ -751,21 +751,7 @@ index 9b4b8ad..cea9abf 100644
          if !count.isEmpty {
              HStack(spacing: 7) {
                  if !viewers.isEmpty {
-@@ -307,6 +312,13 @@ private struct LivePage: View {
-                     .transition(.opacity)
-                 }
-                 Text(count).font(.footnote.weight(.semibold)).monospacedDigit().lineLimit(1).contentTransition(.numericText())
-+                if let start = room.startTime ?? chat.startTime, start > 0 {
-+                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
-+                        let secs = max(0, Int(ctx.date.timeIntervalSince1970 - start))
-+                        Text(String(format: "已播%d:%02d:%02d", secs / 3600, secs / 60 % 60, secs % 60))
-+                            .font(.footnote).monospacedDigit().lineLimit(1)
-+                    }
-+                }
-             }
-             .padding(.leading, viewers.isEmpty ? 14 : 8).padding(.trailing, 14)
-             .frame(height: 44)
-@@ -362,6 +374,11 @@ private struct LivePage: View {
+@@ -362,6 +367,11 @@ private struct LivePage: View {
                  .modifier(Round())
              ShareLink(item: room.webURL, subject: Text(room.owner.name), message: Text(room.title)) { Label("分享", systemImage: "arrowshape.turn.up.right.fill") }
                  .modifier(Round())
@@ -1054,48 +1040,28 @@ index 4508218..a38b189 100644
      }).filter(x => x && x.id && (Object.keys(x.hls).length || Object.keys(x.flv).length));
      return JSON.stringify({ status: r.s, code: d.status_code ?? null, msg: d.status_msg || null, diag: diag(r, d), items, cursor: nextCur(d), hasMore: !!d.has_more });
 diff --git a/Packages/AweCore/Sources/AweCore/Bridge/DouyinBridge.swift b/Packages/AweCore/Sources/AweCore/Bridge/DouyinBridge.swift
-index 99d4a91..aa7aa71 100644
+index 99d4a91..dd4e410 100644
 --- a/Packages/AweCore/Sources/AweCore/Bridge/DouyinBridge.swift
 +++ b/Packages/AweCore/Sources/AweCore/Bridge/DouyinBridge.swift
-@@ -85,6 +85,7 @@ struct DYAweme: Identifiable, Codable, Equatable, Sendable {
-         var ownerSec: String? = nil
-         var ownerUID: String? = nil
-         var ownerFollow: Int? = nil
-+        var startTime: Double? = nil
-     }
-     /// 视频挂的商品（小黄车）。来自 anchor_info.extra；没有商品为 nil。可选以兼容旧会话。
-     var product: Product? = nil
-@@ -239,6 +240,7 @@ struct DYLiveRoom: Identifiable, Decodable, Equatable {
-     var ownerSec: String? = nil
-     var ownerUID: String? = nil
-     var ownerFollow: Int? = nil
-+    var startTime: Double? = nil
- 
-     /// 直播间主播当作作者用：打开原生主页、关注都走视频作者同一套。没有 sec_uid 时返回 nil。
-     var ownerAuthor: DYAweme.Author? {
-@@ -1052,8 +1054,8 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
+@@ -1052,7 +1052,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
        const room = it.room, su = room.stream_url || {}, o = room.owner || {};
        return { id: String(room.id_str || room.id), webRid: String(it.web_rid || o.web_rid || ''), title: room.title || '',
          owner: o.nickname || '', avatar: first(o.avatar_thumb), cover: first(room.cover), ownerSec: o.sec_uid || null, ownerUID: o.id_str || (o.id ? String(o.id) : null), ownerFollow: (o.follow_info && o.follow_info.follow_status) || 0,
 -        viewers: (room.stats && room.stats.user_count_str) || room.user_count_str || (room.user_count ? String(room.user_count) : ''),
--        hls: su.hls_pull_url_map || {}, flv: compatibleLiveFLV(su), portrait: su.stream_orientation !== 2, def: su.default_resolution || null };
 +        viewers: (room.user_count ? String(room.user_count) : '') || (room.stats && room.stats.user_count ? String(room.stats.user_count) : '') || (room.user_count ? String(room.user_count) : '') || (room.stats && room.stats.user_count ? String(room.stats.user_count) : '') || (room.stats && room.stats.user_count_str) || room.user_count_str || '',
-+        hls: su.hls_pull_url_map || {}, flv: compatibleLiveFLV(su), portrait: su.stream_orientation !== 2, def: su.default_resolution || null, startTime: room.create_time || room.start_time || null };
+         hls: su.hls_pull_url_map || {}, flv: compatibleLiveFLV(su), portrait: su.stream_orientation !== 2, def: su.default_resolution || null };
      }).filter(x => Object.keys(x.hls).length > 0 || Object.keys(x.flv).length > 0);
      return JSON.stringify({ status: r.s, items });
-     """#
-@@ -1073,8 +1075,8 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
+@@ -1073,7 +1073,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
        const room = it.data, su = room.stream_url || {}, o = room.owner || {};
        return { id: String(room.id_str || room.id), webRid: String(it.web_rid || o.web_rid || ''), title: room.title || '',
          owner: o.nickname || '', avatar: first(o.avatar_thumb), cover: first(room.cover), ownerSec: o.sec_uid || null, ownerUID: o.id_str || (o.id ? String(o.id) : null), ownerFollow: (o.follow_info && o.follow_info.follow_status) || 0,
 -        viewers: (room.stats && room.stats.user_count_str) || room.user_count_str || '',
--        hls: su.hls_pull_url_map || {}, flv: compatibleLiveFLV(su), portrait: su.stream_orientation !== 2, def: su.default_resolution || null };
 +        viewers: (room.user_count ? String(room.user_count) : '') || (room.stats && room.stats.user_count ? String(room.stats.user_count) : '') || (room.stats && room.stats.user_count_str) || room.user_count_str || '',
-+        hls: su.hls_pull_url_map || {}, flv: compatibleLiveFLV(su), portrait: su.stream_orientation !== 2, def: su.default_resolution || null, startTime: room.create_time || room.start_time || null };
+         hls: su.hls_pull_url_map || {}, flv: compatibleLiveFLV(su), portrait: su.stream_orientation !== 2, def: su.default_resolution || null };
      }).filter(x => Object.keys(x.hls).length > 0 || Object.keys(x.flv).length > 0);
      return JSON.stringify({ status: r.s, items });
-     """#
-@@ -1349,7 +1351,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
+@@ -1349,7 +1349,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
        if (!Object.keys(hls).length && !Object.keys(flv).length) return null;
        const portrait = su.stream_orientation !== 2;
        const cover = first(rd.cover) || first(o.avatar_large) || null;
@@ -1104,15 +1070,6 @@ index 99d4a91..aa7aa71 100644
        // 标题：直播间标题为空 / 只是「xx正在直播」时，用卡片自带的文案（a.desc），再不行用「主播名 正在直播」
        const generic = !rd.title || /正在直播$/.test(rd.title);
        const liveTitle = (generic && a.desc) ? a.desc : (rd.title || a.desc || ((o.nickname || '') + ' 正在直播'));
-@@ -1358,7 +1360,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
-         author: { name: o.nickname || '', avatar: first(o.avatar_thumb), secUid: o.sec_uid || null, uid: o.id_str || (o.id ? String(o.id) : null), follow: (o.follow_info && o.follow_info.follow_status) || 0 },
-         stats: { digg: 0, comment: 0, collect: 0, share: 0 }, music: '', userDigged: 0, isCollect: 0, awemeType: 101,
-         live: { roomID: String(rd.id_str || rd.id), webRid: String(o.web_rid || rd.web_rid || (a.cell_room && a.cell_room.web_rid) || ''), title: liveTitle,
--          owner: o.nickname || '', avatar: first(o.avatar_thumb), cover, viewers, hls, flv, portrait, def: su.default_resolution || null, ownerSec: o.sec_uid || null, ownerUID: o.id_str || (o.id ? String(o.id) : null), ownerFollow: (o.follow_info && o.follow_info.follow_status) || 0 } };
-+          owner: o.nickname || '', avatar: first(o.avatar_thumb), cover, viewers, hls, flv, portrait, def: su.default_resolution || null, ownerSec: o.sec_uid || null, ownerUID: o.id_str || (o.id ? String(o.id) : null), ownerFollow: (o.follow_info && o.follow_info.follow_status) || 0, startTime: rd.create_time || rd.start_time || null } };
-     };
-     // 广告不再丢：带 isAd 标记交给原生侧，设置里关了「推荐里显示广告」再过滤（以前 a.is_ads / raw_ad_data 直接丢）
-     const items = raw.map(a => !a ? null : (a.cell_room ? mapLiveCard(a) : (a.video ? Object.assign(mapA(a), (a.is_ads || a.raw_ad_data) ? { isAd: true } : {}) : null))).filter(Boolean);
 diff --git a/Packages/AweCore/Sources/AweCore/Bridge/FollowLiveLogic.swift b/Packages/AweCore/Sources/AweCore/Bridge/FollowLiveLogic.swift
 index 16ec37a..e2b218a 100644
 --- a/Packages/AweCore/Sources/AweCore/Bridge/FollowLiveLogic.swift
@@ -1171,18 +1128,6 @@ index 71a858a..236ac2d 100644
      /// 用户的徽章（field 21，repeated Image；图里 3 高 4 宽）。最多 3 个，跟官方一样排在昵称前
      static func badges(_ user: DYLivePB.Fields?) -> [DYLiveBadge] {
          guard let user else { return [] }
-diff --git a/Packages/AweCore/Sources/AweCore/Live/DYLiveScripts.swift b/Packages/AweCore/Sources/AweCore/Live/DYLiveScripts.swift
-index 6942233..6a4d699 100644
---- a/Packages/AweCore/Sources/AweCore/Live/DYLiveScripts.swift
-+++ b/Packages/AweCore/Sources/AweCore/Live/DYLiveScripts.swift
-@@ -182,6 +182,7 @@ enum DYLiveScripts {
-     /// 截不到原始数据时，退回读页面上的聊天文字
-     static let lines = #"""
-     (() => {
-+      if (!window.__ddStart) { const m = document.documentElement.innerHTML.match(/"(?:create_time|start_time)"\s*:\s*(1\d{9})/); if (m) window.__ddStart = Number(m[1]); }
-       const items = [...document.querySelectorAll('[class*="chatroom___item"]')].filter(e => !e.parentElement.closest('[class*="chatroom___item"]'));
-       const out = [];
-       for (const it of items) {
 diff --git a/Packages/AweCore/Sources/AweCore/Media/DYStreamCache.swift b/Packages/AweCore/Sources/AweCore/Media/DYStreamCache.swift
 index 496fc88..0aa98d6 100644
 --- a/Packages/AweCore/Sources/AweCore/Media/DYStreamCache.swift
@@ -1196,70 +1141,4 @@ index 496fc88..0aa98d6 100644
 +        UserDefaults.standard.string(forKey: cellular ? cellularKey : wifiKey).flatMap(DYVideoQuality.init(rawValue:)) ?? (cellular ? .auto : .p1080)
      }
      static var current: DYVideoQuality { stored(cellular: DYNetPath.shared.cellular) }
- 
-diff --git a/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift b/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift
-index e5279a2..46f1a31 100644
---- a/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift
-+++ b/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift
-@@ -41,6 +41,8 @@ public final class LiveChat {
-     public enum Speaking: Equatable, Sendable { case loading, ready, needsLogin, unavailable(String) }
- 
-     public private(set) var messages: [Message] = []
-+    /// 开播时间（秒），从直播间网页数据里取
-+    public private(set) var startTime: Double?
-     /// 谁来了、谁点了赞：只留最新一条，不进列表
-     public private(set) var passing: Message?
-     public private(set) var online: Int?
-@@ -84,7 +86,7 @@ public final class LiveChat {
-         self.room = room
-         visit = UUID()
-         track = DanmakuTrack(live: room)
--        messages = []; list = []; pending = []; stats = .init()
-+        messages = []; list = []; pending = []; stats = .init(); startTime = nil
-         passing = nil; online = nil; likes = nil; viewers = []
-         speaking = .loading
-         hasEnded = false
-@@ -166,7 +168,7 @@ public final class LiveChat {
-     private func poll(_ beat: Int) async {
-         guard let web = page.web else { return }
-         let visit = visit
--        guard let r = try? await web.evaluateJavaScript("({items: \(DYLiveScripts.lines), state: \(DYLiveScripts.composer)})") as? [String: Any],
-+        guard let r = try? await web.evaluateJavaScript("({items: \(DYLiveScripts.lines), state: \(DYLiveScripts.composer), start: window.__ddStart || null})") as? [String: Any],
-               visit == self.visit else { return }
-         let state = r["state"] as? [String: Any] ?? [:]
-         #if DEBUG
-@@ -180,6 +182,7 @@ public final class LiveChat {
-             else if let note = state["note"] as? String { .unavailable(note) }
-             else { .loading }
-         if now != speaking { speaking = now; DYLiveModel.log("DDCHAT composer=\(now)") }
-+        if startTime == nil, let st = r["start"] as? Double, st > 0 { startTime = st }
-         guard !hasRaw, beat > 5, let rows = r["items"] as? [[String]] else { return }
-         let lines = rows.filter { $0.count == 2 }.map { row -> DYLiveIMEvent in
-             lineNumber += 1
-diff --git a/Packages/AweCore/Sources/AweCore/Public/Models.swift b/Packages/AweCore/Sources/AweCore/Public/Models.swift
-index 8dd2456..96ba2f2 100644
---- a/Packages/AweCore/Sources/AweCore/Public/Models.swift
-+++ b/Packages/AweCore/Sources/AweCore/Public/Models.swift
-@@ -162,6 +162,7 @@ public struct LiveRoom: Identifiable, Hashable, Sendable {
-     public let cover: URL?
-     public let viewers: String
-     public let isPortrait: Bool
-+    public let startTime: Double?
-     /// 可播线路，好的在前。空 = 要先 `AweClient.resolve` 一次
-     public let streams: [URL]
-     public var webURL: URL { URL(string: "https://live.douyin.com/\(webRid)") ?? URL(string: "https://live.douyin.com")! }
-@@ -175,12 +176,13 @@ public struct LiveRoom: Identifiable, Hashable, Sendable {
-         viewers = r.viewers
-         isPortrait = r.portrait
-         streams = r.liveStreams
-+        startTime = r.startTime
-     }
- 
-     init(_ l: DYAweme.FeedLive) {
-         self.init(DYLiveRoom(id: l.roomID, webRid: l.webRid, title: l.title, owner: l.owner, avatar: l.avatar, cover: l.cover,
-                              viewers: l.viewers, hls: l.hls, flv: l.flv, portrait: l.portrait, def: l.def,
--                             ownerSec: l.ownerSec, ownerUID: l.ownerUID, ownerFollow: l.ownerFollow))
-+                             ownerSec: l.ownerSec, ownerUID: l.ownerUID, ownerFollow: l.ownerFollow, startTime: l.startTime))
-     }
- }
  
