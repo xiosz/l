@@ -662,7 +662,7 @@ index a0e744a..05d2be2 100644
  }
  
 diff --git a/Awe/Live/LiveChatList.swift b/Awe/Live/LiveChatList.swift
-index 539192e..7e317e8 100644
+index 539192e..8891016 100644
 --- a/Awe/Live/LiveChatList.swift
 +++ b/Awe/Live/LiveChatList.swift
 @@ -19,7 +19,7 @@ struct LiveChatList: View {
@@ -707,7 +707,7 @@ index 539192e..7e317e8 100644
 +struct LiveGiftStrip: View {
 +    let chat: LiveChat
 +    var body: some View {
-+        let gifts = Array(chat.messages.filter { $0.kind == .gift || $0.text.hasPrefix("送出了") }.suffix(2))
++        let gifts = chat.gifts
 +        if !gifts.isEmpty {
 +            VStack(alignment: .leading, spacing: 6) {
 +                ForEach(gifts) { m in
@@ -729,7 +729,7 @@ index 539192e..7e317e8 100644
 +    }
 +}
 diff --git a/Awe/Live/LiveRoomScreen.swift b/Awe/Live/LiveRoomScreen.swift
-index 9b4b8ad..531ecf1 100644
+index 9b4b8ad..f69d5c8 100644
 --- a/Awe/Live/LiveRoomScreen.swift
 +++ b/Awe/Live/LiveRoomScreen.swift
 @@ -100,6 +100,7 @@ private struct LivePage: View {
@@ -786,7 +786,16 @@ index 9b4b8ad..531ecf1 100644
                  picture.frame(width: p.media.width, height: p.media.height).clipped().position(x: p.media.midX, y: p.media.midY)
              }
              .contentShape(.rect)
-@@ -193,7 +199,8 @@ private struct LivePage: View {
+@@ -172,6 +178,8 @@ private struct LivePage: View {
+                 Group {
+                     header.frame(width: p.top.width, height: p.top.height).offset(x: p.top.minX, y: p.top.minY)
+                     talk(p).frame(width: p.talk.width, height: p.talk.height, alignment: .bottomLeading).offset(x: p.talk.minX, y: p.talk.minY)
++                    // 送礼显示在画面正下方
++                    LiveGiftStrip(chat: chat).frame(width: p.media.width, alignment: .leading).offset(x: p.media.minX, y: min(p.media.maxY + 8, box.height - 140))
+                     if p.splitsActions {
+                         actions.frame(width: p.edge, height: p.talk.maxY, alignment: .bottomTrailing).allowsHitTesting(!writes).opacity(writes ? 0 : 1)
+                     }
+@@ -193,7 +201,8 @@ private struct LivePage: View {
              guard isCurrent, client.session == .signedIn else { return }
              isFollowed = await client.isFollowing(room.owner)
          }
@@ -796,7 +805,7 @@ index 9b4b8ad..531ecf1 100644
          .onChange(of: client.generation) { if isCurrent { chat.reload() } }
          // 打开多任务切换器时先停住，回来接着放最新的画面；退到后台就断开，回来重新连
          .onChange(of: phase) { old, new in
-@@ -297,7 +304,7 @@ private struct LivePage: View {
+@@ -297,7 +306,7 @@ private struct LivePage: View {
  
      @ViewBuilder private func audience(_ faces: Int) -> some View {
          let viewers = chat.viewers.prefix(faces)
@@ -805,15 +814,6 @@ index 9b4b8ad..531ecf1 100644
          if !count.isEmpty {
              HStack(spacing: 7) {
                  if !viewers.isEmpty {
-@@ -323,6 +330,8 @@ private struct LivePage: View {
- 
-     private func talk(_ p: Plan) -> some View {
-         VStack(alignment: .leading, spacing: 10) {
-+            // 送礼弹幕紧贴直播画面下方，其下是消息区
-+            LiveGiftStrip(chat: chat)
-             if !flies {
-                 LiveChatList(chat: chat).gesture(taps).frame(minWidth: 0, maxWidth: 420, minHeight: writes ? 130 : 0, maxHeight: .infinity, alignment: .bottomLeading)
-                     // 竖屏时右边留一条，不把人全盖住
 @@ -362,6 +371,11 @@ private struct LivePage: View {
                  .modifier(Round())
              ShareLink(item: room.webURL, subject: Text(room.owner.name), message: Text(room.title)) { Label("分享", systemImage: "arrowshape.turn.up.right.fill") }
@@ -1205,3 +1205,42 @@ index 496fc88..0aa98d6 100644
      }
      static var current: DYVideoQuality { stored(cellular: DYNetPath.shared.cellular) }
  
+diff --git a/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift b/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift
+index e5279a2..b33c99e 100644
+--- a/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift
++++ b/Packages/AweCore/Sources/AweCore/Public/LiveChat.swift
+@@ -41,6 +41,8 @@ public final class LiveChat {
+     public enum Speaking: Equatable, Sendable { case loading, ready, needsLogin, unavailable(String) }
+ 
+     public private(set) var messages: [Message] = []
++    /// 最新送礼单独存，不被弹幕 60 条上限挤掉
++    public private(set) var gifts: [Message] = []
+     /// 谁来了、谁点了赞：只留最新一条，不进列表
+     public private(set) var passing: Message?
+     public private(set) var online: Int?
+@@ -56,6 +58,7 @@ public final class LiveChat {
+     @ObservationIgnored private var room: LiveRoom?
+     @ObservationIgnored private var visit = UUID()
+     @ObservationIgnored private var list: [DYLiveIMEvent] = []
++    @ObservationIgnored private var giftList: [DYLiveIMEvent] = []
+     @ObservationIgnored private var pending: [DYLiveIMEvent] = []
+     @ObservationIgnored private var stats = DYLiveRoomStats()
+     @ObservationIgnored private var flush: Task<Void, Never>?
+@@ -84,7 +87,7 @@ public final class LiveChat {
+         self.room = room
+         visit = UUID()
+         track = DanmakuTrack(live: room)
+-        messages = []; list = []; pending = []; stats = .init()
++        messages = []; gifts = []; list = []; giftList = []; pending = []; stats = .init()
+         passing = nil; online = nil; likes = nil; viewers = []
+         speaking = .loading
+         hasEnded = false
+@@ -159,6 +162,8 @@ public final class LiveChat {
+         guard !fresh.isEmpty else { return }
+         list = DYLiveIM.merge(list, fresh)
+         messages = list.map(Message.init)
++        let freshGifts = fresh.filter { $0.kind == .gift }
++        if !freshGifts.isEmpty { giftList = Array(DYLiveIM.merge(giftList, freshGifts).suffix(2)); gifts = giftList.map(Message.init) }
+         let lines = fresh.filter { $0.kind == .chat }.map { (id: $0.id, text: $0.text) }
+         if !lines.isEmpty { track?.push(lines) }
+     }
