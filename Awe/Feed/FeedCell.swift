@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import AweCore
-import CoreImage
 import SwiftUI
 
 /// 一页：只有画面（或图集）和它后面那层颜色
@@ -13,6 +12,7 @@ final class FeedCell: UICollectionViewCell {
     private let canvas = UIView()
     /// 双指放大的是这一层，画面和图集都在里面
     private let zoomer = UIView()
+    /// 氛围背景：取视频第一帧，模糊八成五，垫在画面后面
     private let ambient = AmbientView()
     let gallery = GalleryView()
     private let pauseMark = UIImageView(image: UIImage(systemName: "play.fill"))
@@ -73,7 +73,8 @@ final class FeedCell: UICollectionViewCell {
         unzoom(animated: false)
         video.show(nil)
         cover.load(p.isGallery ? nil : p.live?.cover ?? p.cover, pixels: 1280)
-        ambient.show(p.poster)
+        // 氛围背景取视频封面，加模糊
+        ambient.show(p.poster ?? p.cover, blur: 0.85)
         gallery.isHidden = !p.isGallery
         gallery.show(p.isGallery ? p : nil)
         video.isHidden = p.isGallery
@@ -115,24 +116,27 @@ final class FeedCell: UICollectionViewCell {
         card.frame = r
         let a = CGFloat(post?.aspect ?? 0.5625)
         func fill(_ s: CGSize) -> CGSize { a > s.width / max(s.height, 1) ? CGSize(width: s.height * a, height: s.height) : CGSize(width: s.width, height: s.width / a) }
-        // 画布一直是没有面板时的大小
+        // 画布一直是没有面板时的大小。正在转屏、折叠的动画里先不改它，只缩放，画面才会跟着一起变
         let full = fill(post.map { Self.mediaSize($0, in: bounds.size, strip: systemRight) } ?? bounds.size)
-        if canvas.bounds.size != full {
+        let isSameShape = canvas.bounds.height > 0 && abs(canvas.bounds.width / canvas.bounds.height - a) < 0.01
+        if canvas.bounds.size != full, !isSameShape || UIView.inheritedAnimationDuration == 0 {
             canvas.bounds.size = full
             cover.frame = canvas.bounds
             video.frame = canvas.bounds
             video.gravity = .resizeAspectFill
         }
         canvas.center = CGPoint(x: r.width / 2, y: r.height / 2)
-        let k = fill(r.size).width / max(full.width, 1)
+        let k = fill(r.size).width / max(canvas.bounds.width, 1)
         canvas.transform = CGAffineTransform(scaleX: k, y: k)
         // 横屏视频竖着看，画面上面空着一块：弹幕一半飞在空处，一半飞在画面上
         let top = safe.top + 4, spans = r.minY - top > 40 && r.width > r.height
         // 时间和按钮那一栏只到 320 左右，弹幕不从它后面过；整个在它下面就不用让
         let clear = (spans ? r.minY - 100 : r.minY) > 320 ? r.width : min(r.width, bounds.width - systemRight - r.minX)
-        danmaku.frame = CGRect(x: r.minX, y: spans ? 0 : r.minY, width: clear, height: spans ? r.maxY : r.height)
-        danmaku.edge = spans ? r.minY : nil
-        danmaku.topInset = spans ? top : max(top - r.minY, 10)
+        // 弹幕层铺满整屏，起始位置固定：安全区顶 + 搜索栏(2+40) + 10 = 搜索下方 10pt，不再叠加 topGap
+        danmaku.frame = CGRect(x: r.minX, y: 0, width: clear, height: bounds.height)
+        danmaku.edge = nil
+        // 横屏弹幕在最上方，不用竖屏搜索下方位置
+        danmaku.topInset = bounds.width > bounds.height ? 12 : safe.top + 52
         danmaku.fades = clear < r.width - 1
         // 面板打开后画面很窄，弹幕只会挡住它
         danmaku.alpha = r.width < 240 || isClean ? 0 : 1
@@ -155,6 +159,10 @@ final class FeedCell: UICollectionViewCell {
     var onSpread: (() -> Void)?
     /// 停在放大的样子了，或者回到原样了
     var onZoom: ((Bool) -> Void)?
+    /// 清屏里往里捏，退出清屏
+    var onExitClean: (() -> Void)?
+    /// 顶部频道栏占的高度，弹幕往下让开
+    var topGap: CGFloat = 0 { didSet { if topGap != oldValue { setNeedsLayout() } } }
     private let pinch = UIPinchGestureRecognizer(), drag = UIPanGestureRecognizer()
     private var scale: CGFloat = 1, shift = CGPoint.zero
     private var from: (scale: CGFloat, shift: CGPoint, at: CGPoint) = (1, .zero, .zero)
@@ -183,7 +191,18 @@ final class FeedCell: UICollectionViewCell {
             shift = CGPoint(x: now.x - mid.x - (from.at.x - mid.x - from.shift.x) * k, y: now.y - mid.y - (from.at.y - mid.y - from.shift.y) * k)
             zoomer.transform = CGAffineTransform(translationX: shift.x, y: shift.y).scaledBy(x: scale, y: scale)
         case .ended, .cancelled, .failed:
-            if stays, scale > 1.1 { rest(); drag.isEnabled = true; Self.land.impactOccurred(); onZoom?(true) } else { unzoom() }
+            // 清屏里、没放大时往里捏一下 → 退出清屏（和左下角 ✕ 一样）
+            if stays, from.scale <= 1.01, g.state == .ended, g.scale < 0.82 {
+                scale = 1; shift = .zero
+                UIView.animate(springDuration: 0.4, bounce: 0.1, options: [.allowUserInteraction, .beginFromCurrentState]) { self.zoomer.transform = .identity }
+                drag.isEnabled = false
+                Self.land.impactOccurred()
+                onExitClean?()
+            } else if stays, scale > 1.1 {
+                rest(); drag.isEnabled = true; Self.land.impactOccurred(); onZoom?(true)
+            } else {
+                unzoom()
+            }
         default: break
         }
     }
@@ -276,8 +295,9 @@ final class FeedCell: UICollectionViewCell {
 
     private func mediaRect(_ aspect: CGFloat, in stage: CGRect) -> CGRect {
         let size = Self.mediaSize(aspect: aspect, in: CGSize(width: stage.width + systemRight, height: stage.height), strip: systemRight, cropping: obstruction == 0)
-        // iPhone 上画面在整个舞台里垂直居中，不再往玻璃条上方/下方偏移
-        let mid = stage.midY
+        // 画面上下有留边时往上挪一点，不放正中间：上面留四成、下面留六成（给文案和玻璃条），和抖音一样
+        let roomy = stage.height - size.height
+        let mid = obstruction == 0 && roomy > 40 ? stage.minY + size.height / 2 + roomy * 0.4 : stage.midY
         // 比系统栏左边还宽的，按整块屏居中
         let midX = size.width > stage.width + 1 ? stage.midX + systemRight / 2 : stage.midX
         return CGRect(x: aside(midX - size.width / 2, size.width, in: stage), y: mid - size.height / 2, width: size.width, height: size.height)
@@ -286,7 +306,7 @@ final class FeedCell: UICollectionViewCell {
 
 extension FeedCell: UIGestureRecognizerDelegate {
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-        // 往里捏是系统的「缩回首页」，不抢
-        (g as? UIPinchGestureRecognizer).map { $0.scale > 1 || drag.isEnabled } ?? true
+        // 往外放大、已放大后继续调、或清屏里往里捏（退出清屏）才接；普通状态往里捏是系统的「缩回首页」，不抢
+        (g as? UIPinchGestureRecognizer).map { $0.scale > 1 || drag.isEnabled || (isClean && $0.scale < 1) } ?? true
     }
 }

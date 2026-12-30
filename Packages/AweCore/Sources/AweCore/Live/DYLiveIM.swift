@@ -181,6 +181,7 @@ enum DYLiveIM {
         }
     }
 
+
     /// 用户的徽章（field 21，repeated Image；图里 3 高 4 宽）。最多 3 个，跟官方一样排在昵称前
     static func badges(_ user: DYLivePB.Fields?) -> [DYLiveBadge] {
         guard let user else { return [] }

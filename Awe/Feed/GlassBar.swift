@@ -32,6 +32,7 @@ struct GlassBar: View {
     @State private var heart = CGRect.zero
     @State private var axis: Axis?
     @State private var width: CGFloat = 1
+    @State private var shares = false
 
     private var canScrub: Bool { post.live == nil && !post.isGallery }
     /// 正在横着拖，一张张翻图
@@ -42,7 +43,7 @@ struct GlassBar: View {
         let r = Reactions.of(post)
         ZStack {
             if let boost = model.pool.boost {
-                SpeedLabel(speed: boost, locks: locksSpeed).frame(maxWidth: .infinity).transition(.blurReplace)
+                SpeedLabel(speed: boost, locks: locksSpeed).frame(maxWidth: .infinity).transition(.scale(scale: 0.5).combined(with: .opacity))
             } else if let scrub {
                 ScrubTime(clock: model.pool.clock, time: scrub).transition(.blurReplace)
             } else if let clean {
@@ -63,7 +64,6 @@ struct GlassBar: View {
                     }
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    if canScrub { PlayedTime(clock: model.pool.clock).padding(.trailing, -6) }
                     if canFlip { PageCount(clock: model.pool.clock).padding(.trailing, -6) }
                     // 锁定的倍速要能点回正常，和能不能拖进度无关（短视频 canScrub=false 时也得有，否则锁了就回不去）
                     if model.pool.rate != 1 {
@@ -77,21 +77,19 @@ struct GlassBar: View {
                         .accessibilityLabel("倍速 \(model.pool.rate.speed)").accessibilityHint("恢复正常速度")
                     }
                     if post.live == nil {
-                        Button { if r.pokeLike(post, client: client, router: router) { burst(CGPoint(x: heart.midX, y: heart.minY - 14)) } } label: {
-                            Image(systemName: r.isLiked ? "heart.fill" : "heart")
-                                .font(.system(size: 22, weight: .medium))
-                                .foregroundStyle(r.isLiked ? Color.brand : .white)
-                                .contentTransition(.symbolEffect(.replace))
-                                .symbolEffect(.bounce, options: .speed(1.6), value: r.pokes)
-                                .frame(width: 48, height: 48)
-                                .contentShape(.circle)
+                        // 点赞/收藏/分享从评论区移来，数据在图标下方；点赞与原玻璃条点赞合并为一个
+                        barAction(r.isLiked ? "heart.fill" : "heart", r.likes.short, "赞", tint: r.isLiked ? .brand : .white, bounce: r.pokes) {
+                            if r.pokeLike(post, client: client, router: router) { burst(CGPoint(x: heart.midX, y: heart.minY - 14)) }
                         }
-                        .buttonStyle(.plain)
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("watch")) } action: { heart = $0 }
-                        .accessibilityLabel("赞")
-                        .accessibilityValue(r.likes.short)
-                        .accessibilityAddTraits(r.isLiked ? .isSelected : [])
+                        barAction(r.isCollected ? "star.fill" : "star", r.collects.short, "收藏", tint: r.isCollected ? .yellow : .white) {
+                            r.toggleCollect(post, client: client, router: router)
+                        }
+                        barAction("square.and.arrow.up", post.shares.short, "分享", tint: .white) { shares = true }
                     }
+                    // 视频进度时间移到最右侧
+                    // 时间固定宽度占位，变化不挤动左侧三图标
+                    if canScrub { PlayedTime(clock: model.pool.clock).frame(width: 76, alignment: .trailing) }
                 }
                 .id(post.id)
                 .transition(.blurReplace)
@@ -107,14 +105,36 @@ struct GlassBar: View {
         .onTapGesture { if clean == nil { open() } }
         .highPriorityGesture(drag, isEnabled: clean?.isZoomed != true)
         .glassEffect(hasGlass ? .regular : .identity, in: .capsule)
+        .sheet(isPresented: $shares) { ShareSheet(post: post) }
         .animation(.smooth(duration: 0.28), value: post.id)
         .animation(.smooth(duration: 0.2), value: scrub == nil)
         .animation(.smooth(duration: 0.2), value: flips)
-        .animation(.smooth(duration: 0.2), value: model.pool.boost == nil)
+        .animation(.bouncy(duration: 0.34, extraBounce: 0.12), value: model.pool.boost == nil)
         .animation(.smooth(duration: 0.2), value: model.pool.rate)
         .sensoryFeedback(.selection, trigger: scrub == nil)
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "打开详情", open)
+    }
+
+    /// 图标+下方数据，比例收紧不重叠
+    private func barAction(_ symbol: String, _ text: String, _ name: String, tint: Color, bounce: Int = 0, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            VStack(spacing: 1) {
+                Image(systemName: symbol)
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(tint)
+                    .contentTransition(.symbolEffect(.replace))
+                    .symbolEffect(.bounce, options: .speed(1.6), value: bounce)
+                    .frame(height: 24)
+                Text(text).font(.system(size: 9).monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7)
+                    .foregroundStyle(.white.opacity(0.75)).contentTransition(.numericText())
+            }
+            .frame(width: 38, height: 48)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name)
+        .accessibilityValue(text)
     }
 
     @ViewBuilder private func cleanKeys(_ clean: Clean) -> some View {
@@ -196,7 +216,7 @@ struct PostMeta: View {
 
     private var parts: [String] {
         if let live = post.live { return [live.viewers.isEmpty ? "直播中" : "\(live.viewers)人在看"] }
-        return [post.published?.relative, Places.known(post) ?? place, declares ? post.declaration : nil].compactMap { $0 }
+        return [Places.known(post) ?? place, post.published?.relative, declares ? post.declaration : nil].compactMap { $0 }
     }
 }
 

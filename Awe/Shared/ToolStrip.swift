@@ -65,107 +65,145 @@ final class ToolPress {
 struct ToolStrip: View {
     let items: [ToolItem]
     let press: ToolPress
-    /// 按钮靠左边时，名字写在右边
     var namesOnRight = false
-    /// 从按钮中心到展开那头的屏幕边有多高，放不下就每格矮一点
     var room: CGFloat = .infinity
     /// 按钮在右下角时往上展开
     var opensUp = false
     @Binding var isOpen: Bool
-    /// 放下来和收起，按住的时候也算
     var onShow: (Bool) -> Void = { _ in }
-    /// 按住选中的是菜单，松手后由它自己弹出来
     @State private var menu: String?
-    /// 液态玻璃跟随系统外观（App 里的外观设置优先，自动则跟随 iOS 系统）
-    @AppStorage(Appearance.key) private var appearance = Appearance.system.rawValue
-    private var scheme: ColorScheme {
-        Appearance(rawValue: appearance)?.scheme ?? (UITraitCollection.current.userInterfaceStyle == .dark ? .dark : .light)
+    @State private var idle: Task<Void, Never>?
+    /// 自定义顺序（长按拖动排序，持久化）
+    @State private var order: [String] = UserDefaults.standard.stringArray(forKey: "tool.order") ?? []
+    @State private var dragging: String?
+    @State private var dragOffset = CGSize.zero
+    private var sorted: [ToolItem] {
+        items.sorted { a, b in
+            let ia = order.firstIndex(of: a.title) ?? Int.max, ib = order.firstIndex(of: b.title) ?? Int.max
+            return ia == ib ? (items.firstIndex { $0.title == a.title } ?? 0) < (items.firstIndex { $0.title == b.title } ?? 0) : ia < ib
+        }
     }
 
-    private static let width: CGFloat = 48
-    private var cellHeight: CGFloat { min(46, (room - Self.drop - 14) / CGFloat(max(items.count, 1))) }
-    /// 从按钮中心到第一格上沿
-    private static let drop: CGFloat = 36
-    private var height: CGFloat { CGFloat(items.count) * cellHeight + 2 }
+    /// 气泡弹窗：3 列九宫格，跟随系统液态玻璃
+    private static let cols = 3
+    private static let cellW: CGFloat = 68, cellH: CGFloat = 58, drop: CGFloat = 36
+    private var rows: Int { Int(ceil(Double(max(items.count, 1)) / Double(Self.cols))) }
+    private var width: CGFloat { CGFloat(Self.cols) * Self.cellW + 16 }
+    private var height: CGFloat { CGFloat(rows) * Self.cellH + 16 }
     private var isShown: Bool { isOpen || press.isHolding }
-    /// 手指正指着第几格
     private var target: Int? { press.isHolding ? pointed(by: press.moved) : nil }
 
     var body: some View {
         ZStack {
             if isShown {
-                strip.transition(.modifier(active: Unroll(amount: 0, isUp: opensUp), identity: Unroll(amount: 1, isUp: opensUp)))
-                if let target, items.indices.contains(target) { name(target) }
+                bubble.transition(.scale(scale: 0.85, anchor: opensUp ? .bottomTrailing : .topTrailing).combined(with: .opacity))
             }
         }
-        .frame(width: Self.width, height: height)
-        .offset(y: (opensUp ? -1 : 1) * (Self.drop + height / 2))
+        .frame(width: width, height: height)
+        .offset(x: namesOnRight ? width / 2 - 28 : -(width / 2 - 28),
+                y: (opensUp ? -1 : 1) * (Self.drop + height / 2))
         .animation(.spring(response: 0.34, dampingFraction: 0.86), value: isShown)
         .animation(.spring(response: 0.22, dampingFraction: 0.8), value: target)
         .sensoryFeedback(.selection, trigger: target) { _, new in new != nil }
         .sensoryFeedback(.impact(weight: .light), trigger: isShown)
-        .onChange(of: isShown) { _, on in onShow(on) }
+        .onChange(of: isShown) { _, on in onShow(on); if on { armIdle() } else { idle?.cancel() } }
         .onChange(of: press.taps) { isOpen.toggle() }
         .onChange(of: press.drops) {
             let picked = pointed(by: press.moved).map { items[$0] }
-            // 菜单是从那一格上弹出来的，等它关了再收
             if case .menu = picked?.action { isOpen = true; menu = picked?.id } else { isOpen = false }
             press.isHolding = false
             if case .run(let run) = picked?.action { run() }
         }
     }
 
-    private var strip: some View {
-        VStack(spacing: 0) { ForEach(Array(items.enumerated()), id: \.element.id) { i, item in cell(item, isTarget: target == i) } }
-            .background(alignment: .top) {
-                if let target { Circle().fill(Color.primary).frame(width: 38, height: 38).offset(y: CGFloat(target) * cellHeight + (cellHeight - 38) / 2 + 1) }
-            }
-            .frame(width: Self.width, height: height)
-            .glassEffect(.regular.interactive(), in: .capsule)
-            .environment(\.colorScheme, scheme)
+    /// 打开后 3 秒无操作自动收缩；菜单开着时不收
+    private func armIdle() {
+        idle?.cancel()
+        idle = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled, menu == nil, !press.isHolding, dragging == nil { isOpen = false }
+        }
+    }
+
+    private var bubble: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(Self.cellW), spacing: 0), count: Self.cols), spacing: 0) {
+            ForEach(Array(sorted.enumerated()), id: \.element.id) { i, item in cell(item, isTarget: target == i) }
+        }
+        .padding(8)
+        .frame(width: width, height: height)
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 24))
     }
 
     @ViewBuilder private func cell(_ item: ToolItem, isTarget: Bool) -> some View {
-        Group {
-            switch item.action {
-            case .run(let run): Button { isOpen = false; run() } label: { glyph(item, isTarget) }.buttonStyle(.plain)
-            case .menu(let make):
-                glyph(item, isTarget).overlay { MenuButton(name: item.title, make: make, opens: Binding(get: { menu == item.id }, set: { if !$0 { menu = nil } })) { isOpen = false } }
+        // 点击才进功能；长按不进功能，长按后拖动才排序，带拖拽动画
+        glyph(item, isTarget)
+            .background {
+                if case .menu(let make) = item.action {
+                    MenuButton(name: item.title, make: make, opens: Binding(get: { menu == item.id }, set: { if !$0 { menu = nil } })) { isOpen = false }
+                        .allowsHitTesting(false)
+                }
             }
-        }
-        // 按住的时候触摸归上面的按钮
-        .allowsHitTesting(isOpen)
-        .accessibilityLabel(item.title)
+            .scaleEffect(dragging == item.title ? 1.18 : 1)
+            .shadow(color: .black.opacity(dragging == item.title ? 0.45 : 0), radius: dragging == item.title ? 10 : 0, y: 4)
+            .opacity(dragging == nil || dragging == item.title ? 1 : 0.55)
+            .animation(.spring(response: 0.28, dampingFraction: 0.7), value: dragging)
+            .allowsHitTesting(isOpen)
+            .offset(dragging == item.title ? dragOffset : .zero)
+            .zIndex(dragging == item.title ? 1 : 0)
+            .onTapGesture {
+                guard isOpen, dragging == nil else { return }
+                switch item.action {
+                case .run(let run): isOpen = false; run()
+                case .menu: menu = item.id
+                }
+            }
+            .gesture(LongPressGesture(minimumDuration: 0.35).sequenced(before: DragGesture(minimumDistance: 0))
+                .onChanged { v in
+                    guard isOpen, case .second(true, let drag) = v else { return }
+                    if dragging != item.title { dragging = item.title }
+                    dragOffset = drag?.translation ?? .zero
+                    armIdle()
+                }
+                .onEnded { v in
+                    defer { dragging = nil; dragOffset = .zero }
+                    guard isOpen, case .second(true, let drag?) = v else { return }
+                    var titles = sorted.map(\.title)
+                    guard let from = titles.firstIndex(of: item.title) else { return }
+                    let col = min(max((from % Self.cols) + Int((drag.translation.width / Self.cellW).rounded()), 0), Self.cols - 1)
+                    let row = min(max((from / Self.cols) + Int((drag.translation.height / Self.cellH).rounded()), 0), rows - 1)
+                    let to = min(row * Self.cols + col, titles.count - 1)
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
+                        titles.move(fromOffsets: IndexSet(integer: from), toOffset: to > from ? to + 1 : to)
+                        order = titles
+                    }
+                    UserDefaults.standard.set(titles, forKey: "tool.order")
+                })
+            .accessibilityLabel(item.title)
     }
 
     private func glyph(_ item: ToolItem, _ isTarget: Bool) -> some View {
-        Group {
-            if let text = item.text { Text(text).font(.system(size: 13, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).padding(.horizontal, 4) }
-            else { Image(systemName: item.symbol).font(.system(size: 17, weight: .medium)) }
+        VStack(spacing: 3) {
+            if let text = item.text { Text(text).font(.system(size: 13, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).frame(height: 22) }
+            else { Image(systemName: item.symbol).font(.system(size: 19, weight: .medium)).frame(height: 22) }
+            Text(item.title).font(.system(size: 10, weight: .medium)).lineLimit(1).minimumScaleFactor(0.7)
         }
-        .overlay(alignment: .topTrailing) { if item.hasNews { NewsDot().offset(x: 3, y: -4) } }
-        .foregroundStyle(isTarget ? Color(uiColor: .systemBackground) : .primary)
-        .frame(width: Self.width, height: cellHeight)
+        .overlay(alignment: .topTrailing) { if item.hasNews { NewsDot().offset(x: 14, y: -2) } }
+        .foregroundStyle(isTarget ? .black : .white)
+        .frame(width: Self.cellW, height: Self.cellH)
+        .background { if isTarget { RoundedRectangle(cornerRadius: 14).fill(.white).padding(3) } }
         .contentShape(.rect)
     }
 
-    private func name(_ i: Int) -> some View {
-        Text(items[i].title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-            .environment(\.colorScheme, scheme)
-            .shadow(color: .black.opacity(0.75), radius: 4, y: 1)
-            .fixedSize()
-            .frame(width: 0, alignment: namesOnRight ? .leading : .trailing)
-            .offset(x: (namesOnRight ? 1 : -1) * (Self.width / 2 + 10), y: (CGFloat(i) + 0.5) * cellHeight - height / 2 + 1)
-            .allowsHitTesting(false).accessibilityHidden(true)
-            .transition(.opacity)
-    }
-
-    /// 只看高低，左右偏一点没关系。还在按钮上，或者滑出头了，就是没选
+    /// 按住滑动选格：按九宫格位置算
     private func pointed(by t: CGSize) -> Int? {
-        // 往上展开时，最上面那格离按钮最远
         let y = opensUp ? height + t.height + Self.drop : t.height - Self.drop
-        guard y > (opensUp ? -24 : -8), y < height + (opensUp ? 8 : 24), abs(t.width) < 110 else { return nil }
-        return min(max(Int(y / cellHeight), 0), items.count - 1)
+        guard y > -8, y < height + 8 else { return nil }
+        let row = min(max(Int(y / Self.cellH), 0), rows - 1)
+        // 气泡靠右展开时，按钮在气泡右下/右上角
+        let x = namesOnRight ? t.width + 28 : width - 28 + t.width
+        let col = min(max(Int(x / Self.cellW), 0), Self.cols - 1)
+        let i = row * Self.cols + col
+        return items.indices.contains(i) ? i : nil
     }
 }
 

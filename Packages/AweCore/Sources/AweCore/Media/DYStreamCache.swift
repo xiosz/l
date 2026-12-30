@@ -41,7 +41,8 @@ enum DYVideoQuality: String, CaseIterable, Identifiable {
     var target: Int? { self == .auto ? nil : Int(rawValue) }
 
     static func stored(cellular: Bool) -> DYVideoQuality {
-        UserDefaults.standard.string(forKey: cellular ? cellularKey : wifiKey).flatMap(DYVideoQuality.init(rawValue:)) ?? .auto
+        // 没存过设置时：Wi-Fi 默认 1080p，蜂窝默认自动；用户手动选过就按存的来
+        UserDefaults.standard.string(forKey: cellular ? cellularKey : wifiKey).flatMap(DYVideoQuality.init(rawValue:)) ?? (cellular ? .auto : .p1080)
     }
     static var current: DYVideoQuality { stored(cellular: DYNetPath.shared.cellular) }
 
@@ -55,8 +56,13 @@ enum DYVideoQuality: String, CaseIterable, Identifiable {
         DYStreamPlan.pickResolution(gears.map(\.res), target: target).flatMap { r in gears.first { $0.res == r } }
     }
 
+    /// 自动时最高用到 2K：手机屏幕宽不到 1440，再高看不出来，1900P、4K 只会多费解码和流量。手动选的不管
+    private static let autoLimit = 1440
+
     static func choice(for item: DYAweme) -> (res: Int, url: URL)? {
-        guard let target = override(for: item.id) ?? current.target, let gears = item.gears, let g = pick(gears, target: target),
+        guard let gears = item.gears else { return nil }
+        let wanted = override(for: item.id) ?? current.target ?? ((gears.map(\.res).max() ?? 0) > autoLimit ? autoLimit : nil)
+        guard let target = wanted, let g = pick(gears, target: target),
               let url = URL(string: g.url), url.absoluteString != item.play else { return nil }
         return (g.res, url)
     }

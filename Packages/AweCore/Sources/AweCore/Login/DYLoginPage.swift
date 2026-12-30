@@ -96,9 +96,9 @@ final class DYLoginPage: NSObject, ObservableObject, WKNavigationDelegate {
         else { Task { await confirmLogin() } }
     }
 
-    func sendCode(phone: String) {
+    func sendCode(phone: String, area: String) {
         message = nil
-        run(Self.js(fillPhone: phone) + #"""
+        run(Self.js(fillPhone: phone, area: area) + #"""
         const send = find(/获取验证码|重新发送/);
         if (!send) return 'no-send';
         const r = send.getBoundingClientRect();
@@ -107,7 +107,7 @@ final class DYLoginPage: NSObject, ObservableObject, WKNavigationDelegate {
         """#, tag: "send")
     }
 
-    func login(phone: String, code: String) {
+    func login(phone: String, area: String, code: String) {
         message = nil
         // 网页已经跳走（多半已登录）：不再往登录页塞点击，直接核对登录态
         guard ready else {
@@ -116,7 +116,7 @@ final class DYLoginPage: NSObject, ObservableObject, WKNavigationDelegate {
             return
         }
         busy = true
-        run(Self.js(fillPhone: phone) + #"""
+        run(Self.js(fillPhone: phone, area: area) + #"""
         const ci = [...document.querySelectorAll('input')].find(i => /验证码/.test(i.placeholder || ''));
         if (!ci) return 'no-code-input';
         set(ci, "\#(code)");
@@ -331,8 +331,11 @@ final class DYLoginPage: NSObject, ObservableObject, WKNavigationDelegate {
 
     private func run(_ js: String, tag: String = "") {
         guard ready else { pending.append(js); return }
-        web.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { r in
-            if case .success(let v) = r { DYLiveModel.log("DDAPPLOGIN \(tag) -> \(String(describing: v ?? "nil"))") }
+        web.callAsyncJavaScript(js, arguments: [:], in: nil, in: .page) { [weak self] r in
+            if case .success(let v) = r {
+                DYLiveModel.log("DDAPPLOGIN \(tag) -> \(String(describing: v ?? "nil"))")
+                if (v as? String)?.hasPrefix("no-area") == true { self?.message = "区号切换失败，请重试"; self?.busy = false }
+            }
             if case .failure(let e) = r { DYLiveModel.log("DDAPPLOGIN \(tag) err \(e.localizedDescription)") }
         }
     }
@@ -342,13 +345,31 @@ final class DYLoginPage: NSObject, ObservableObject, WKNavigationDelegate {
     const find = re => [...document.querySelectorAll('span,div,a,p,button')].find(e => e.childElementCount === 0 && vis(e) && re.test((e.innerText || '').trim()));
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
     const set = (i, v) => { i.focus(); setter.call(i, v); i.dispatchEvent(new Event('input', {bubbles: true})); i.dispatchEvent(new Event('change', {bubbles: true})); };
+    // 区号是个下拉框，点开才有列表。选项只认 mousedown，click() 没用
+    const setArea = async code => {
+      const wait = ms => new Promise(r => setTimeout(r, ms));
+      const box = document.querySelector('input[name="web-login-area-code-input"]');
+      if (!box) return code === '+86' ? 'ok' : 'no-box';
+      if (box.value === code) return 'ok';
+      box.focus();
+      let list = null;
+      for (let n = 0; n < 3 && !list; n++) { box.click(); await wait(250); list = document.getElementById('select-ul'); }
+      if (!list) return 'no-list';
+      const item = [...list.children].find(e => e.getAttribute('data-itemvalue') === code);
+      if (!item) return 'no-item';
+      const r = item.getBoundingClientRect();
+      item.dispatchEvent(new MouseEvent('mousedown', {bubbles: true, cancelable: true, view: window, clientX: r.x + 5, clientY: r.y + 5, button: 0}));
+      await wait(250);
+      return box.value === code ? 'ok' : 'kept ' + box.value;
+    };
 
     """#
 
-    private static func js(fillPhone phone: String) -> String {
+    private static func js(fillPhone phone: String, area: String) -> String {
         base + """
         { const t = find(/^验证码登录$/); if (t) t.click(); }
         await new Promise(r => setTimeout(r, 200));
+        { const a = await setArea('\(area)'); if (a !== 'ok') return 'no-area ' + a; }
         const pi = [...document.querySelectorAll('input')].find(i => /手机号/.test(i.placeholder || ''));
         if (!pi) return 'no-phone-input';
         if (pi.value.replace(/\\s/g, '') !== '\(phone)') { set(pi, '\(phone)'); await new Promise(r => setTimeout(r, 300)); }

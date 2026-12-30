@@ -49,6 +49,8 @@ struct MeScreen: View {
             await list(kind).reload()
         }
         .task(id: kind) { if !list(kind).hasLoaded { await list(kind).loadMore() } }
+        // 启动时没拿到资料的话，进来再拿一次，不然一直转圈
+        .task { if client.me == nil { await client.loadMe() } }
     }
 
     /// 放在页面里：Duo 外屏右边那一栏放不下几个按钮
@@ -71,13 +73,15 @@ struct AuthorScreen: View {
     @Environment(AweClient.self) private var client
     @Environment(Router.self) private var router
     @State private var profile: Profile?
-    @State private var followed: Bool
+    @State private var followed: Bool?
+    @State private var followHaptic = 0
+    @State private var live: LiveRoom?
     @State private var list: Paged<Post>
     @State private var resume = GridResume()
+    @Namespace private var zoom
 
     init(author: Author) {
         self.author = author
-        _followed = State(initialValue: author.isFollowed)
         _list = State(initialValue: Paged { try await AweClient.shared.posts(of: author, $0) })
     }
 
@@ -88,38 +92,69 @@ struct AuthorScreen: View {
                     if !client.isMe(author) {
                         Button("私信", systemImage: "bubble") { message() }
                             .labelStyle(.iconOnly).fontWeight(.semibold).buttonStyle(.bordered).buttonBorderShape(.circle).foregroundStyle(.primary)
-                        Button(followed ? "已关注" : "关注") { toggle() }
-                            .font(.subheadline.weight(.semibold))
-                            .buttonStyle(.bordered)
-                            .buttonBorderShape(.capsule)
-                            .foregroundStyle(followed ? .secondary : .primary)
-                            .sensoryFeedback(.success, trigger: followed) { old, new in !old && new }
+                        if let followed {
+                            Button(followed ? "已关注" : "关注") { setFollowed(!followed) }
+                                .font(.subheadline.weight(.semibold))
+                                .buttonStyle(.bordered)
+                                .buttonBorderShape(.capsule)
+                                .foregroundStyle(followed ? .secondary : .primary)
+                                .sensoryFeedback(.success, trigger: followHaptic)
+                        } else {
+                            ProgressView().controlSize(.small).frame(width: 60, height: 32)
+                        }
                     }
                 }
                 Text("作品 \(profile?.works.short ?? "")").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.top, 22).padding(.bottom, 10)
                 PostGrid(list: list, name: author.name, resume: resume)
             }
         }
-        .watchedJump(resume)
+        .contentMargins(.bottom, live == nil ? 0 : 76, for: .scrollContent)
+        .watchedJump(resume, bottom: live == nil ? 12 : 76)
+        .overlay(alignment: .bottom) {
+            if let live {
+                LiveDock(room: live) { openLive(live) }
+                    .frame(maxWidth: 520)
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 8)
+                    .matchedTransitionSource(id: "profile-live", in: zoom)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.smooth(duration: 0.3), value: live?.id)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("刷新", systemImage: "arrow.clockwise") { Task { await refresh() } }
             }
         }
+        // 关注状态单独加载，等它确定了再显示按钮，作品和资料可以同时拉取。
+        .task(id: client.generation) {
+            followed = nil
+            await loadFollow()
+        }
         .task {
             async let works: Void = list.loadMore()
+            async let liveTask: LiveRoom? = client.liveRoom(of: author)
             do { profile = try await client.profile(author) } catch { router.handle(error) }
-            if client.session == .signedIn { followed = await client.isFollowing(author) }
+            live = await liveTask
             await works
         }
     }
 
     private func refresh() async {
+        async let follow: Void = loadFollow()
         async let works: Void = list.reload()
+        async let liveTask: LiveRoom? = client.liveRoom(of: author)
         if let p = try? await client.profile(author) { profile = p }
-        if client.session == .signedIn { followed = await client.isFollowing(author) }
-        await works
+        live = await liveTask
+        _ = await (works, follow)
+    }
+
+    private func loadFollow() async {
+        let generation = client.generation
+        let value = client.session == .signedIn ? await client.isFollowing(author) : author.isFollowed
+        guard !Task.isCancelled, generation == client.generation else { return }
+        followed = value
     }
 
     private func message() {
@@ -127,11 +162,23 @@ struct AuthorScreen: View {
         router.open(.chat(Inbox.shared.conversation(with: profile?.author ?? author)))
     }
 
-    private func toggle() {
+    private func setFollowed(_ on: Bool) {
         guard client.session == .signedIn else { router.showsLogin = true; return }
-        let on = !followed
+        let generation = client.generation
         withAnimation(.snappy) { followed = on }
-        Task { do { try await client.setFollowed(author, on) } catch { withAnimation { followed = !on }; router.handle(error) } }
+        if on { followHaptic += 1 }
+        Task {
+            do { try await client.setFollowed(author, on) } catch {
+                guard generation == client.generation, followed == on else { return }
+                withAnimation { followed = !on }
+                router.handle(error)
+            }
+        }
+    }
+
+    private func openLive(_ room: LiveRoom) {
+        LiveLineup.rooms = [room]
+        router.open(.live(room, "profile-live", zoom))
     }
 }
 

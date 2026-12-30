@@ -53,8 +53,10 @@ public final class PlayerPool {
 
     public let clock = PlaybackClock()
     @ObservationIgnored public private(set) var currentID: String?
-    /// 播完一遍时调用。返回 true 表示外面已经处理（比如自动翻下一条），否则循环播放
+    /// 播完一遍时调用。返回 true 表示外面已经处理（听抖音在用），否则往下走
     @ObservationIgnored public var onFinish: (() -> Bool)?
+    /// 看视频时播完一遍：开了自动播放就翻下一条，返回 true 表示翻了，否则循环播放
+    @ObservationIgnored public var onReachEnd: (() -> Bool)?
     /// 用户暂停或继续了，画面上的播放标记跟着变
     @ObservationIgnored public var onPause: ((Bool) -> Void)?
     public var rate: Float = 1 { didSet { if rate != oldValue { rateChanged() } } }
@@ -304,8 +306,51 @@ public final class PlayerPool {
     private func finished(_ s: Slot) {
         if onFinish?() == true { return }
         if s.leads { s.sound?.lead(at: 0, rate: effectiveRate); return }
+        if onReachEnd?() == true { return }
         s.player.seek(to: .zero)
         s.player.rate = effectiveRate
+    }
+
+    /// 小窗里当前这条放完：在同一个播放器里换成下一条，小窗不中断。只给视频用。
+    /// 小窗绑死在当前这个 AVPlayer 的图层上，所以不能像平时那样切到别的槽，只能原地换片。
+    public func pipAdvance(to next: Post) {
+        guard next.live == nil, !next.isGallery,
+              let oldID = currentID, let s = slot(oldID),
+              let item = makeItem(next) else { return }
+        // 下一条若预热在别的槽里，先撤掉，腾给小窗这个播放器
+        for o in slots where o !== s && o.postID == next.id { release(o) }
+        // 收掉当前条的观察，但不停这个播放器（小窗继续显示它）
+        switching?.cancel(); switching = nil
+        boost = nil
+        if let (p, t) = ticker { p.removeTimeObserver(t); ticker = nil }
+        status = nil
+        stalled?.cancel()
+        rejoining?.cancel()
+        pacing?.cancel()
+        silence(s)
+        danmakuViews.object(forKey: oldID as NSString)?.toggled(clock.time, playing: false, rate: 1)
+        positions[oldID] = nil
+
+        // 原地换片
+        s.postID = next.id
+        s.resumeAt = 0
+        install(item, in: s)
+
+        // 成为当前条
+        currentID = next.id
+        posts[next.id] = next
+        userPaused = false
+        clock.time = 0
+        clock.duration = next.duration
+        clock.isPaused = false
+        clock.quality = DYVideoQuality.override(for: next.id).map(Quality.lines) ?? .auto
+        clock.pendingQuality = nil
+        DYStreamStore.shared.activate(next.id, at: 0)
+        let track = tracks[next.id] ?? DanmakuTrack(next)
+        tracks[next.id] = track
+        danmakuViews.object(forKey: next.id as NSString)?.track = track
+        watch(s, next)
+        settle(item, in: s)   // 画面就绪后开播
     }
 
     /// 定下这一条的声音归谁出，定下来才开播

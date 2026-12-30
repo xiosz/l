@@ -22,10 +22,16 @@ struct WallScreen: View {
         }
         .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
         .scrollPosition(id: $at)
+        // 每个频道的 FeedModel 已保存自己的 index，未看过的从 0 开始。
+        // 双指张开回到眼前的频道，底部胶囊仍可回到上次离开的频道。
+        .highPriorityGesture(MagnifyGesture().onEnded { value in
+            guard value.magnification >= 1.18, router.path.isEmpty else { return }
+            router.open(.feed)
+        }, isEnabled: router.path.isEmpty)
         .onChange(of: at) { _, s in if let s, router.path.isEmpty { router.stream = s } }
         .onChange(of: router.stream) { _, s in if router.path.isEmpty, at != s { withAnimation(.smooth(duration: 0.3)) { at = s } } }
         // 看视频时换了频道，这边盖在底下不跟着动，露出来再对上
-        .onChange(of: router.path.isEmpty) { _, shown in if shown { at = router.stream } }
+        .onChange(of: router.path.isEmpty, initial: true) { _, shown in if shown { at = router.stream } }
         .onGeometryChange(for: CGFloat.self) { max($0.safeAreaInsets.leading, $0.safeAreaInsets.trailing) } action: { strip = $0 }
         .scrollIndicators(.hidden)
         // 墙一直在栈底，真正露出来才算

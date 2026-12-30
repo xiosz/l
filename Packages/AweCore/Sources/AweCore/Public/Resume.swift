@@ -49,7 +49,7 @@ public struct PostStore: Sendable {
         guard let at = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
               Date.now.timeIntervalSince(at) < 43200, let d = try? Data(contentsOf: file),
               let raw = try? JSONDecoder().decode([DYAweme].self, from: d) else { return [] }
-        return raw.map(Post.init)
+        return raw.map { Post($0) }
     }
 
     func clear() { let file = file; Self.queue.async { try? FileManager.default.removeItem(at: file) } }
@@ -57,7 +57,7 @@ public struct PostStore: Sendable {
 
 public enum Resume {
     public static func save(_ posts: [Post]) { PostStore.next.save(posts) }
-    @MainActor public static func load() -> [Post] { PostStore.next.load().filter { !Seen.contains($0) } }
+    @MainActor public static func load() -> [Post] { PostStore.next.load().filter { !Seen.contains($0) && (FeedSource.current == .web || $0.duration <= HomeFeed.longest) } }
     /// 换账号时清掉，免得看到上一个账号的推荐
     public static func clear() { PostStore.next.clear() }
 }

@@ -31,12 +31,13 @@ struct NoticesScreen: View {
                 }
             }
         }
-        .task(id: "\(client.generation)|\(client.session)") { router.unread = await client.unreadNotices() }
         .task(id: "\(group)|\(client.generation)|\(client.session == .signedIn)") {
             guard client.session == .signedIn else { return }
             let g = group
             list = Paged { try await AweClient.shared.notices(g, $0) }
             await list.loadMore()
+            // 打开就是已读，再问一次还剩几条
+            Task { await router.countNotices() }
         }
     }
 

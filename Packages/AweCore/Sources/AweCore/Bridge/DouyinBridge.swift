@@ -68,6 +68,8 @@ struct DYAweme: Identifiable, Codable, Equatable, Sendable {
     var hashtagNames: [String]? = nil
     /// 网页推荐里的广告（is_ads / raw_ad_data）。以前直接丢，现在保留并在简介下方标「广告」，设置可关（DYFeedExtras.adKey）
     var isAd: Bool? = nil
+    /// 作者主页置顶作品（is_top）。旧缓存和普通列表没有这个字段
+    var isTop: Int? = nil
     /// 推荐流里混进来的直播间卡片（cell_room）。有值时这一页是直播，不是视频。
     var live: FeedLive? = nil
     struct FeedLive: Codable, Hashable, Sendable {
@@ -1052,7 +1054,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
       const room = it.room, su = room.stream_url || {}, o = room.owner || {};
       return { id: String(room.id_str || room.id), webRid: String(it.web_rid || o.web_rid || ''), title: room.title || '',
         owner: o.nickname || '', avatar: first(o.avatar_thumb), cover: first(room.cover), ownerSec: o.sec_uid || null, ownerUID: o.id_str || (o.id ? String(o.id) : null), ownerFollow: (o.follow_info && o.follow_info.follow_status) || 0,
-        viewers: (room.stats && room.stats.user_count_str) || room.user_count_str || (room.user_count ? String(room.user_count) : ''),
+        viewers: (room.user_count ? String(room.user_count) : '') || (room.stats && room.stats.user_count ? String(room.stats.user_count) : '') || (room.user_count ? String(room.user_count) : '') || (room.stats && room.stats.user_count ? String(room.stats.user_count) : '') || (room.stats && room.stats.user_count_str) || room.user_count_str || '',
         hls: su.hls_pull_url_map || {}, flv: compatibleLiveFLV(su), portrait: su.stream_orientation !== 2, def: su.default_resolution || null };
     }).filter(x => Object.keys(x.hls).length > 0 || Object.keys(x.flv).length > 0);
     return JSON.stringify({ status: r.s, items });
@@ -1073,7 +1075,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
       const room = it.data, su = room.stream_url || {}, o = room.owner || {};
       return { id: String(room.id_str || room.id), webRid: String(it.web_rid || o.web_rid || ''), title: room.title || '',
         owner: o.nickname || '', avatar: first(o.avatar_thumb), cover: first(room.cover), ownerSec: o.sec_uid || null, ownerUID: o.id_str || (o.id ? String(o.id) : null), ownerFollow: (o.follow_info && o.follow_info.follow_status) || 0,
-        viewers: (room.stats && room.stats.user_count_str) || room.user_count_str || '',
+        viewers: (room.user_count ? String(room.user_count) : '') || (room.stats && room.stats.user_count ? String(room.stats.user_count) : '') || (room.stats && room.stats.user_count_str) || room.user_count_str || '',
         hls: su.hls_pull_url_map || {}, flv: compatibleLiveFLV(su), portrait: su.stream_orientation !== 2, def: su.default_resolution || null };
     }).filter(x => Object.keys(x.hls).length > 0 || Object.keys(x.flv).length > 0);
     return JSON.stringify({ status: r.s, items });
@@ -1295,6 +1297,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
         liveVideos: liveVideoList(a),
         author: { name: (a.author && a.author.nickname) || '', avatar: a.author && first(a.author.avatar_thumb), secUid: a.author && a.author.sec_uid, uid: a.author && a.author.uid ? String(a.author.uid) : null, follow: a.author ? (a.author.follow_status || 0) : 0 },
         awemeType: a.aweme_type || 0,
+        isTop: (a.is_top === true || Number(a.is_top) === 1) ? 1 : 0,
         publishedAt: typeof a.create_time === 'number' && Number.isFinite(a.create_time) && a.create_time > 0 ? a.create_time : null,
         publicationCityCode: typeof a.city === 'string' ? a.city : Number.isSafeInteger(a.city) ? String(a.city) : null,
         publicationCountry: a.region == null ? null : typeof a.region === 'string' ? a.region : '?',
@@ -1349,7 +1352,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
       if (!Object.keys(hls).length && !Object.keys(flv).length) return null;
       const portrait = su.stream_orientation !== 2;
       const cover = first(rd.cover) || first(o.avatar_large) || null;
-      const viewers = (rd.stats && rd.stats.user_count_str) || rd.user_count_str || (rd.user_count ? String(rd.user_count) : '');
+      const viewers = (rd.user_count ? String(rd.user_count) : '') || (rd.stats && rd.stats.user_count ? String(rd.stats.user_count) : '') || (rd.stats && rd.stats.user_count_str) || rd.user_count_str || '';
       // 标题：直播间标题为空 / 只是「xx正在直播」时，用卡片自带的文案（a.desc），再不行用「主播名 正在直播」
       const generic = !rd.title || /正在直播$/.test(rd.title);
       const liveTitle = (generic && a.desc) ? a.desc : (rd.title || a.desc || ((o.nickname || '') + ' 正在直播'));

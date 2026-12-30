@@ -16,13 +16,25 @@ final class Reaction {
     var comments: Int
     var isFollowed: Bool
 
-    init(_ p: Post) {
-        isLiked = p.isLiked
+    init(_ p: Post, client: AweClient) {
+        let generation = client.generation
+        let current = p.sessionGeneration == generation
+        isLiked = current && p.isLiked
         likes = p.likes
-        isCollected = p.isCollected
+        isCollected = current && p.isCollected
         collects = p.collects
         comments = p.comments
-        isFollowed = p.author.isFollowed
+        isFollowed = current && p.author.isFollowed
+        // 换号时正在播放的作品会保留。只补当前账号的标记，避免覆盖用户刚点的操作。
+        if !current, p.live == nil, client.session == .signedIn {
+            Task { [weak self] in
+                guard client.generation == generation, let fresh = try? await client.post(p.id),
+                      client.generation == generation, let self else { return }
+                if !liking.hasIntent { isLiked = fresh.isLiked; likes = fresh.likes }
+                if !collecting.hasIntent { isCollected = fresh.isCollected; collects = fresh.collects }
+                if !following.hasIntent { isFollowed = fresh.author.isFollowed }
+            }
+        }
     }
 
     /// 点赞键。连着快戳一直是赞，不会赞了又取消；停一下再点才是取消。返回这一下要不要冒爱心
@@ -79,7 +91,9 @@ final class Reaction {
 /// 几秒里连着发十几次赞和取消赞，会被当成机器，登录都可能作废
 @MainActor
 private final class LastWins {
+    private let generation = AweClient.shared.generation
     private var confirmed: Bool?
+    var hasIntent: Bool { confirmed != nil }
     private var wanted = false
     private var changed = Date.distantPast
     private var isRunning = false
@@ -95,8 +109,9 @@ private final class LastWins {
             while true {
                 while Date.now.timeIntervalSince(changed) < 0.6 { try? await Task.sleep(for: .milliseconds(150)) }
                 let on = wanted
-                guard on != confirmed else { return }
+                guard generation == AweClient.shared.generation, on != confirmed else { return }
                 do { try await send(on); confirmed = on } catch {
+                    guard generation == AweClient.shared.generation else { return }
                     // 发的时候又点了，以最后点的为准；没再点就退回去
                     if wanted == on { failed(!on, error); return }
                     confirmed = !on
@@ -109,9 +124,18 @@ private final class LastWins {
 @MainActor
 enum Reactions {
     private static var all: [String: Reaction] = [:]
+    private static var generation = 0
+    private static var session = AweClient.Session.unknown
+
     static func of(_ post: Post) -> Reaction {
+        let client = AweClient.shared
+        if generation != client.generation || session != client.session {
+            all.removeAll()
+            generation = client.generation
+            session = client.session
+        }
         if let r = all[post.id] { return r }
-        let r = Reaction(post)
+        let r = Reaction(post, client: client)
         all[post.id] = r
         return r
     }

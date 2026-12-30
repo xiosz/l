@@ -79,7 +79,9 @@ struct Composer: View {
                     }
                 }
             }
-            if showsEmoticons { EmoticonGrid { draft.insert($0) } delete: { draft.deleteBackward() }.transition(.move(edge: .bottom).combined(with: .opacity)) }
+            if showsEmoticons { EmoticonGrid { draft.insert($0) } delete: { draft.deleteBackward() }.transition(.move(edge: .bottom).combined(with: .opacity))
+                // 翻表情翻到顶再往下拉，别把整个面板关掉
+                .interactiveDismissDisabled() }
         }
         .avoidsCamera()
         .padding(.horizontal, 16).padding(.top, 8).padding(.bottom, draft.isFocused ? 8 : bottom)

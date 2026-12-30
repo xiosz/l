@@ -25,7 +25,7 @@ extension DYDanmaku {
     }
 }
 
-struct DYUser: Decodable, Equatable {
+struct DYUser: Codable, Equatable {
     let name: String
     let avatar: String?
     let signature: String

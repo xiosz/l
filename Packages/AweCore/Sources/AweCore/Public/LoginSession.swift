@@ -49,7 +49,7 @@ public final class LoginSession: ObservableObject {
 
     public func showQR(refresh: Bool = false) { page.showQR(refresh: refresh) }
     public func showPhone() { page.showCodeTab() }
-    public func sendCode(to phone: String) { page.sendCode(phone: phone.filter(\.isNumber)) }
-    public func signIn(phone: String, code: String) { page.login(phone: phone.filter(\.isNumber), code: code.filter(\.isNumber)) }
+    public func sendCode(to phone: String, area: Area) { page.sendCode(phone: phone.filter(\.isNumber), area: area.code) }
+    public func signIn(phone: String, area: Area, code: String) { page.login(phone: phone.filter(\.isNumber), area: area.code, code: code.filter(\.isNumber)) }
     public func restart() { page.returnToLogin() }
 }

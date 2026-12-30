@@ -2,8 +2,8 @@
 import SwiftUI
 
 /// GitHub 上有没有新版本。
-/// 没登录的 API 一小时只给 60 次，按出口 IP 算，同一个运营商出口、同一个代理的人共用，304 也算一次。
-/// 所以每次打开只看网页版的 releases/latest 跳到哪个标签，不占这个额度；点了检测更新才用一次 API 拿日志和安装包
+/// 不用它的 API：没登录一小时只给 60 次，按出口 IP 算，同一个运营商出口、同一个代理的人共用，用完就什么都拿不到。
+/// 版本、日期、日志、安装包都从普通网页拿，没有次数限制
 @MainActor
 @Observable
 final class Updater {
@@ -33,42 +33,54 @@ final class Updater {
         return URLSession(configuration: c, delegate: StaysPut(), delegateQueue: nil)
     }()
 
+    private static let site = "https://github.com/\(repo)"
+
     /// 打开时悄悄看一眼
-    func peek() async {
-        guard let (_, r) = try? await session.data(from: URL(string: "https://github.com/\(Self.repo)/releases/latest")!),
-              let to = (r as? HTTPURLResponse)?.value(forHTTPHeaderField: "Location").flatMap(URL.init(string:)), to.pathComponents.contains("tag") else { return }
-        latest = Self.newer(to.lastPathComponent)
+    func peek() async { if let tag = try? await newest() { latest = Self.newer(tag) } }
+
+    /// 最新一版的标签：看 releases/latest 跳到哪。还没发过版是 nil
+    private func newest() async throws -> String? {
+        let (_, r) = try await session.data(from: URL(string: Self.site + "/releases/latest")!)
+        guard let to = (r as? HTTPURLResponse)?.value(forHTTPHeaderField: "Location").flatMap(URL.init(string:)) else { throw CheckError() }
+        return to.pathComponents.contains("tag") ? to.lastPathComponent : nil
     }
 
     /// 没有更新的就是 nil
     func check() async throws -> Release? {
-        var q = URLRequest(url: URL(string: "https://api.github.com/repos/\(Self.repo)/releases/latest")!)
-        q.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        let (d, r) = try await session.data(for: q)
-        switch (r as? HTTPURLResponse)?.statusCode {
-        case 200: break
-        // 还没发过版
-        case 404: latest = nil; return nil
-        default:
-            // 额度用完了：版本号从网页那边拿，日志去网页上看
-            await peek()
-            guard let latest else { throw CheckError() }
-            return Release(version: latest, page: URL(string: "https://github.com/\(Self.repo)/releases/latest")!)
-        }
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        decoder.dateDecodingStrategy = .iso8601
-        let o = try decoder.decode(Reply.self, from: d)
-        latest = Self.newer(o.tagName)
-        guard let latest else { return nil }
-        let ipa = o.assets.first { $0.name.lowercased().hasSuffix(".ipa") }
-        return Release(version: latest, notes: o.body ?? "", date: o.publishedAt, page: o.htmlUrl, package: ipa?.browserDownloadUrl,
-                       sha256: ipa?.digest.flatMap { $0.hasPrefix("sha256:") ? String($0.dropFirst(7)) : nil })
+        let tag: String?
+        do { tag = try await newest() } catch { throw CheckError() }
+        latest = tag.flatMap(Self.newer)
+        guard let tag, let latest else { return nil }
+        async let feed = read("/releases.atom")
+        async let files = read("/releases/expanded_assets/" + tag)
+        let entry = await feed.components(separatedBy: "<entry>").first { $0.contains("/releases/tag/\(tag)\"") } ?? ""
+        let list = await files
+        let path = list.firstMatch(of: /href="([^"]+\.ipa)"/).map { String($0.1) }
+        return Release(version: latest,
+                       notes: entry.firstMatch(of: /<content[^>]*>([\s\S]*?)<\/content>/).map { Self.plain(String($0.1)) } ?? "",
+                       date: entry.firstMatch(of: /<updated>([^<]+)</).flatMap { try? Date(String($0.1), strategy: .iso8601) },
+                       page: URL(string: Self.site + "/releases/tag/" + tag)!,
+                       // 名字是 CI 定死的，那一页没打开也知道地址
+                       package: URL(string: path.map { "https://github.com" + $0 } ?? Self.site + "/releases/download/\(tag)/Awe.ipa"),
+                       sha256: path == nil ? nil : list.firstMatch(of: /sha256:([0-9a-f]{64})/).map { String($0.1) })
     }
 
-    private struct Reply: Decodable {
-        struct Asset: Decodable { let name: String, browserDownloadUrl: URL, digest: String? }
-        let tagName: String, body: String?, publishedAt: Date?, htmlUrl: URL, assets: [Asset]
+    private func read(_ path: String) async -> String {
+        guard let (d, r) = try? await session.data(from: URL(string: Self.site + path)!), (r as? HTTPURLResponse)?.statusCode == 200 else { return "" }
+        return String(decoding: d, as: UTF8.self)
+    }
+
+    /// 日志是转义过的网页，还原成 UpdateScreen 认得的那几样写法
+    private static func plain(_ s: String) -> String {
+        func decode(_ s: String) -> String {
+            [("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&amp;", "&")].reduce(s) { $0.replacingOccurrences(of: $1.0, with: $1.1) }
+        }
+        let t = decode(s)
+            .replacing(/<li>\s*(<p>)?/, with: "\n- ").replacing(/<h[1-6][^>]*>/, with: "\n# ")
+            .replacing(/<\/?(strong|b)>/, with: "**")
+            .replacing(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/) { "[\($0.2)](\($0.1))" }
+            .replacing(/<[^>]+>/, with: "")
+        return decode(t)
     }
 
     private struct CheckError: LocalizedError { var errorDescription: String? { "检测失败，请稍后重试" } }

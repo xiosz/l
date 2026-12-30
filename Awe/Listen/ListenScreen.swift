@@ -179,6 +179,7 @@ private struct ListenWords: View {
                 .accessibilityLabel("评论").padding(.trailing, -12)
                 .sheet(isPresented: $showsPanel) {
                     PostPanel(post: post, model: listener.model) { showsPanel = false }
+                        .id(post.id)
                         .presentationDetents([.fraction(0.62), .fraction(0.98)]).presentationDragIndicator(.visible)
                         .preferredColorScheme(.dark).quietSheet(dim: 0.28)
                 }

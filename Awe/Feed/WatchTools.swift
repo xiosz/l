@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import AweCore
 import SwiftUI
+import UIKit
 
 /// 看视频时角上那颗按钮里的工具：搜索，和这条作品的播放设置
 struct WatchTools: View {
@@ -20,37 +21,36 @@ struct WatchTools: View {
 
     private var items: [ToolItem] {
         let search = ToolItem(title: "搜索", symbol: "magnifyingglass", action: .run { router.open(.search) })
+        let messages = ToolItem(title: "消息", symbol: "bubble", hasNews: router.allUnread > 0, action: .run { router.open(.messages) })
         let home = ToolItem(title: "首页", symbol: "square.grid.2x2", action: .run(router.back))
         let settings = ToolItem(title: "设置", symbol: "gearshape", action: .run { router.open(.settings) })
         let me = ToolItem(title: "我", symbol: "person", action: .run { router.open(.me) })
         // 数据流没有下拉刷新，换一批放这里
         let refresh = ToolItem(title: "刷新", symbol: "arrow.clockwise", action: .run { Task { await model.reload() } })
-        let head = isMain ? [refresh, home, me, search] : [search]
+        let head = isMain ? [refresh, home, me, messages] : [search]
         guard let post = model.current, post.live == nil else { return head + [settings] }
 
         let tools = PostTools(post: post, model: model, client: client, router: router)
-        if post.isGallery {
-            return head + [
-                    ToolItem(title: "保存", symbol: "square.and.arrow.down", action: .run(tools.save)),
-                    ToolItem(title: "不感兴趣", symbol: "hand.thumbsdown", action: .run(tools.dislike)), settings]
-        }
-        let pool = model.pool, quality = pool.clock.pendingQuality ?? pool.clock.quality
-        var items = head
-        items.append(ToolItem(title: "听抖音", symbol: "headphones", action: .run { isMain ? router.listen(router.stream) : router.listen(model) }))
-        items.append(ToolItem(title: "倍速", symbol: "gauge.with.dots.needle.67percent", text: pool.rate == 1 ? nil : pool.rate.speed, action: .menu {
-            tools.rates.map { r in UIAction(title: r == 1 ? "正常" : r.speed, state: r == pool.rate ? .on : .off) { _ in pool.rate = r } }
-        }))
-        if !post.qualities.isEmpty {
-            items.append(ToolItem(title: "清晰度", symbol: "sparkles.tv", action: .menu {
-                ([.auto] + post.qualities).map { q in UIAction(title: q.title, state: q == quality ? .on : .off) { _ in pool.setQuality(q) } }
+        // 评论区「更多」里的互动移到工具条：清晰度、倍速、保存、不感兴趣
+        var more: [ToolItem] = []
+        if !post.isGallery {
+            if !post.qualities.isEmpty {
+                more.append(ToolItem(title: "清晰度", symbol: "sparkles.tv", action: .menu {
+                    ([.auto] + post.qualities).map { q in
+                        UIAction(title: q.title, state: (model.pool.clock.pendingQuality ?? model.pool.clock.quality) == q ? .on : .off) { _ in model.pool.setQuality(q) }
+                    }
+                }))
+            }
+            more.append(ToolItem(title: "倍速", symbol: "gauge.with.dots.needle.67percent", action: .menu {
+                tools.rates.map { rate in
+                    UIAction(title: rate == 1 ? "正常" : rate.speed, state: model.pool.rate == rate ? .on : .off) { _ in model.pool.rate = rate }
+                }
             }))
         }
-        items.append(ToolItem(title: "更多", symbol: "ellipsis", hasNews: Updater.shared.hasNews, action: .menu {
-            [UIAction(title: "保存到相册", image: UIImage(systemName: "square.and.arrow.down")) { _ in tools.save() },
-             UIAction(title: "不感兴趣", image: UIImage(systemName: "hand.thumbsdown")) { _ in tools.dislike() },
-             UIMenu(options: .displayInline, children: [UIAction(title: "设置", image: UIImage(systemName: "gearshape")) { _ in router.open(.settings) }])]
-        }))
-        return items
+        if !post.isGallery { more.append(ToolItem(title: "听抖音", symbol: "headphones", action: .run { isMain ? router.listen(router.stream) : router.listen(model) })) }
+        more += [ToolItem(title: "保存", symbol: "square.and.arrow.down", action: .run(tools.save)),
+                 ToolItem(title: "不感兴趣", symbol: "hand.thumbsdown", action: .run(tools.dislike))]
+        return head + more + [settings]
     }
 }
 

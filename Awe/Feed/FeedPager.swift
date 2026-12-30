@@ -26,6 +26,9 @@ struct FeedPager: UIViewControllerRepresentable {
     var onTap: (Post, CGPoint) -> Bool
     var onSpread: () -> Void = {}
     var onZoom: (Bool) -> Void = { _ in }
+    var onExitClean: () -> Void = {}
+    /// 顶部频道栏占的高度，弹幕往下让开
+    var topGap: CGFloat = 0
 
     func makeUIViewController(context: Context) -> FeedPagerController { FeedPagerController(model: model, isFront: isFront, scene: scene) }
 
@@ -34,6 +37,8 @@ struct FeedPager: UIViewControllerRepresentable {
         vc.onTap = onTap
         vc.onSpread = onSpread
         vc.onZoom = onZoom
+        vc.onExitClean = onExitClean
+        vc.topGap = topGap
         vc.canZoom = canZoom
         vc.isClean = isClean
         vc.follow(isFront: isFront, scene: scene)
@@ -64,6 +69,8 @@ final class FeedPagerController: UIViewController, UICollectionViewDelegate {
 
     var onSpread: (() -> Void)?
     var onZoom: ((Bool) -> Void)?
+    var onExitClean: (() -> Void)?
+    var topGap: CGFloat = 0 { didSet { if topGap != oldValue { eachCell { $0.topGap = topGap } } } }
     var scrolls = true { didSet { if scrolls != oldValue { collection?.isScrollEnabled = scrolls && !isZooming } } }
     /// 正撑着，或者停在放大的样子，这时不翻页
     private var isZooming = false { didSet { collection?.isScrollEnabled = scrolls && !isZooming } }
@@ -164,6 +171,7 @@ final class FeedPagerController: UIViewController, UICollectionViewDelegate {
             cell.safe = self.safe
             cell.systemRight = self.systemRight
             cell.configure(post)
+            cell.topGap = self.topGap
             cell.onTap = { [weak self] at in
                 guard let self, self.onTap?(post, at) != true else { return }
                 self.model.pool.togglePause()
@@ -173,6 +181,7 @@ final class FeedPagerController: UIViewController, UICollectionViewDelegate {
             cell.canZoom = self.canZoom
             cell.onSpread = { [weak self] in self?.isZooming = true; self?.onSpread?() }
             cell.onZoom = { [weak self] on in self?.isZooming = on; self?.onZoom?(on) }
+            cell.onExitClean = { [weak self] in self?.isZooming = false; self?.onExitClean?() }
             cell.video.onSwap = { [weak self] in self?.aimPiP() }
             cell.gallery.onTurn = { [weak self, weak cell] page in
                 guard let cell else { return }
@@ -187,6 +196,8 @@ final class FeedPagerController: UIViewController, UICollectionViewDelegate {
             self.cells.object(forKey: id as NSString)?.setPaused(on)
         }
         model.onStep = { [weak self] by in self?.step(by) }
+        // 开了自动播放：一条放完翻下一条；没开就循环当前这条
+        model.pool.onReachEnd = { [weak self] in self?.advanceOnEnd() ?? false }
         apply(reset: true)
     }
 
@@ -209,6 +220,8 @@ final class FeedPagerController: UIViewController, UICollectionViewDelegate {
         // 转屏、折叠、分屏：换尺寸后仍停在原来那一条
         laidOut = view.bounds.size
         let keep = model.index
+        // 转的时候上下两条会滑进来，正看着的压在它们上面
+        eachCell { $0.layer.zPosition = $0.post?.id == model.current?.id ? 1 : 0 }
         collection.frame = view.bounds
         layout.itemSize = laidOut
         layout.invalidateLayout()
@@ -223,11 +236,32 @@ final class FeedPagerController: UIViewController, UICollectionViewDelegate {
         collection.setContentOffset(CGPoint(x: 0, y: CGFloat(i) * laidOut.height), animated: false)
     }
 
-    private func step(_ by: Int) {
+    @discardableResult
+    private func step(_ by: Int) -> Bool {
         let i = model.index + by
-        guard model.posts.indices.contains(i), !collection.isDragging, !collection.isDecelerating else { return }
+        guard laidOut.height > 0, model.posts.indices.contains(i), !collection.isDragging, !collection.isDecelerating else { return false }
         stepping = true
         collection.setContentOffset(CGPoint(x: 0, y: CGFloat(i) * laidOut.height), animated: true)
+        return true
+    }
+
+    /// 当前这条放完了。开了自动播放、正看着、不在清屏/小窗里，就翻下一条；否则返回 false 让它循环
+    private func advanceOnEnd() -> Bool {
+        // 小窗里默认续播：划不了，只能自动往下
+        if pip.isOpen { return advanceInPiP() }
+        guard AutoPlay.on, isActive, isFront, scene == .active, !isClean else { return false }
+        let next = model.index + 1
+        guard model.posts.indices.contains(next) else { if model.hasMore { Task { await model.loadMore() } }; return false }
+        return step(1)
+    }
+
+    /// 小窗里当前这条放完：找下一条能播的视频（跳过图集、直播），在同一个播放器里换上
+    private func advanceInPiP() -> Bool {
+        var i = model.index + 1
+        while model.posts.indices.contains(i), model.posts[i].isGallery || model.posts[i].live != nil { i += 1 }
+        guard model.posts.indices.contains(i) else { if model.hasMore { Task { await model.loadMore() } }; return false }
+        model.advancePiP(to: i)
+        return true
     }
 
     func setSafe(_ s: UIEdgeInsets, systemRight r: CGFloat, obstruction o: CGFloat, dock d: CGFloat, closesOnTap closes: Bool) {
@@ -301,5 +335,13 @@ final class FeedPagerController: UIViewController, UICollectionViewDelegate {
         if post.isGallery { model.pool.attach(cell.gallery, to: post.id); return }
         model.pool.attach(cell.video, to: post.id)
         model.pool.attach(cell.danmaku, to: post.id)
+    }
+}
+
+/// 自动连播：设置里的开关，看视频时一条放完翻下一条
+enum AutoPlay {
+    static var on: Bool {
+        get { UserDefaults.standard.bool(forKey: "play.autonext") }
+        set { UserDefaults.standard.set(newValue, forKey: "play.autonext") }
     }
 }

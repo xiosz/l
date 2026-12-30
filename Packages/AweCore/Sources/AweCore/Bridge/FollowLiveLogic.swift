@@ -105,7 +105,7 @@ enum DYFollowLiveScripts {
       const su = room.stream_url || {}, o = room.owner || {};
       return { id: String(room.id_str || room.id || ''), webRid: String(roomRid || o.web_rid || ''), title: room.title || '',
         owner: o.nickname || '', avatar: first(o.avatar_thumb), cover: first(room.cover), ownerSec: o.sec_uid || null, ownerUID: o.id_str || (o.id ? String(o.id) : null), ownerFollow: (o.follow_info && o.follow_info.follow_status) || 1,
-        viewers: (room.stats && room.stats.user_count_str) || room.user_count_str || '',
+        viewers: (room.user_count ? String(room.user_count) : '') || (room.stats && room.stats.user_count ? String(room.stats.user_count) : '') || (room.stats && room.stats.user_count_str) || room.user_count_str || '',
         hls: su.hls_pull_url_map || {}, flv: compatibleLiveFLV(su), portrait: su.stream_orientation !== 2, def: su.default_resolution || null };
     };
     const out = [];
@@ -134,7 +134,7 @@ enum DYFollowLiveScripts {
       const su = room.stream_url || {}, o = room.owner || {};
       return { id: String(room.id_str || room.id || ''), webRid: String(roomRid || o.web_rid || ''), title: room.title || '',
         owner: o.nickname || '', avatar: first(o.avatar_thumb), cover: first(room.cover), ownerSec: o.sec_uid || null, ownerUID: o.id_str || (o.id ? String(o.id) : null), ownerFollow: (o.follow_info && o.follow_info.follow_status) || 0,
-        viewers: (room.stats && room.stats.user_count_str) || room.user_count_str || '',
+        viewers: (room.user_count ? String(room.user_count) : '') || (room.stats && room.stats.user_count ? String(room.stats.user_count) : '') || (room.stats && room.stats.user_count_str) || room.user_count_str || '',
         hls: su.hls_pull_url_map || {}, flv: compatibleLiveFLV(su), portrait: su.stream_orientation !== 2, def: su.default_resolution || null };
     };
     if (!rm || rm.status !== 2) return JSON.stringify({ status: 200, items: [], stats: stats({ hasList: !!rm, list: rm ? 1 : 0, kept: 0, dropped: 1 }) });
@@ -499,7 +499,9 @@ struct DYLiveEnterStreams: Equatable {
             }
         }
         let stats = room["stats"] as? [String: Any]
-        let viewers = (stats?["user_count_str"] as? String) ?? (room["user_count_str"] as? String)
+        // 精确到个：优先数字 user_count，「x万」的 user_count_str 只兜底
+        let exact = (room["user_count"] as? NSNumber)?.intValue ?? (stats?["user_count"] as? NSNumber)?.intValue
+        let viewers = exact.map { String($0) } ?? (stats?["user_count_str"] as? String) ?? (room["user_count_str"] as? String)
         return DYLiveEnterStreams(id: id, flv: flv, hls: hls,
                                   def: su["default_resolution"] as? String,
                                   likeCount: (room["like_count"] as? NSNumber)?.intValue,

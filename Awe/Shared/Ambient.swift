@@ -8,7 +8,7 @@ final class AmbientView: UIView {
     /// 还没有封面时的底色
     static let base = UIColor.page.resolvedColor(with: .init(userInterfaceStyle: .dark))
     private let image = UIImageView()
-    private var url: URL?
+    private var key: String?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -22,20 +22,22 @@ final class AmbientView: UIView {
 
     override func layoutSubviews() { super.layoutSubviews(); image.frame = bounds.insetBy(dx: -40, dy: -40) }
 
-    /// 新颜色算好了才换，中间不闪回底色
-    func show(_ u: URL?) {
-        guard let u, u != url else { return }
-        url = u
+    /// 新颜色算好了才换，中间不闪回底色。blur 是模糊度 0~1，默认三成
+    func show(_ u: URL?, blur: CGFloat = 0.3) {
+        guard let u else { return }
+        let k = "\(u.absoluteString)|\(blur)"
+        guard k != key else { return }
+        key = k
         Task { [weak self] in
             var small: UIImage?
             for wait in [0, 1, 4] where small == nil {
                 try? await Task.sleep(for: .seconds(wait))
-                guard self?.url == u else { return }
+                guard self?.key == k else { return }
                 small = await ImageStore.shared.image(u, pixels: 64)
             }
             guard let small else { return }
-            let soft = await Task.detached(priority: .utility) { Self.soften(small) }.value
-            guard let self, self.url == u else { return }
+            let soft = await Task.detached(priority: .utility) { Self.soften(small, blur: blur) }.value
+            guard let self, self.key == k else { return }
             UIView.transition(with: self.image, duration: 0.35, options: [.transitionCrossDissolve, .allowUserInteraction]) { self.image.image = soft }
         }
     }
@@ -44,7 +46,7 @@ final class AmbientView: UIView {
     nonisolated private static let context = CIContext(options: [.cacheIntermediates: false, .workingColorSpace: NSNull()])
 
     /// 不管封面是黑是白，出来的平均亮度都差不多：暗的提亮到看得出颜色，亮的压到白字清楚
-    nonisolated private static func soften(_ img: UIImage) -> UIImage? {
+    nonisolated private static func soften(_ img: UIImage, blur: CGFloat) -> UIImage? {
         guard let input = CIImage(image: img) else { return nil }
         var px = [UInt8](repeating: 0, count: 4)
         let mean = input.applyingFilter("CIAreaAverage", parameters: [kCIInputExtentKey: CIVector(cgRect: input.extent)])
@@ -52,7 +54,8 @@ final class AmbientView: UIView {
         let c = px.prefix(3).map { CGFloat($0) / 255 }
         let light = max(0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2], 0.02)
         let gain = min(0.23 / light, 4), keep = 0.6
-        let out = input.clampedToExtent().applyingGaussianBlur(sigma: 9).cropped(to: input.extent)
+        // 模糊度按比例换算：满格 sigma 30，八成五就是 25.5（图本身只有 64 像素宽，已经很糊）
+        let out = input.clampedToExtent().applyingGaussianBlur(sigma: Double(min(max(blur, 0), 1)) * 30).cropped(to: input.extent)
             .applyingFilter("CIColorMatrix", parameters: [
                 "inputRVector": CIVector(x: gain * keep, y: 0, z: 0, w: 0),
                 "inputGVector": CIVector(x: 0, y: gain * keep, z: 0, w: 0),

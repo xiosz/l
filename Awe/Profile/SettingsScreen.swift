@@ -7,8 +7,10 @@ struct SettingsScreen: View {
     @Environment(Router.self) private var router
     @State private var wifi = QualityPreference[cellular: false]
     @State private var cellular = QualityPreference[cellular: true]
+    @State private var source = FeedSource.current
     @State private var cache: Int?
     @AppStorage(Appearance.key) private var appearance = 0
+    @AppStorage("play.autonext") private var autoNext = false
 
     var body: some View {
         Form {
@@ -16,7 +18,22 @@ struct SettingsScreen: View {
                 Section {
                     Picker("外观", selection: $appearance) { ForEach(Appearance.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) } }
                     NavigationLink("频道") { StreamSettings().page(.grouped) }
+                    Toggle("自动连播", isOn: $autoNext).tint(.green)
                     Toggle("隐藏消息未读角标", isOn: Bindable(router).hidesBadge).tint(.green)
+                }
+                Section {
+                    Picker("推荐来源", selection: $source) {
+                        Text("App").tag(FeedSource.app)
+                        Text("Web").tag(FeedSource.web)
+                    }
+                    .onChange(of: source) { _, s in
+                        FeedSource.current = s
+                        Resume.clear()
+                        // 正在看的这条照常放，后面的换掉
+                        Task { await router.recommended.renew() }
+                    }
+                } footer: {
+                    Text("App 以竖屏短视频为主，不按账号推荐。\nWeb 登录后按账号推荐，横屏长视频较多。")
                 }
                 Section("清晰度") {
                     picker("Wi-Fi", $wifi) { QualityPreference[cellular: false] = $0 }

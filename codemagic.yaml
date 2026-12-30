@@ -11,8 +11,9 @@ workflows:
     scripts:
       - name: Clone upstream and apply patch
         script: |
-          git clone --depth 1 https://github.com/huami1314/Awe upstream
+          git clone https://github.com/huami1314/Awe upstream
           cd upstream
+          git checkout eadc9eee9bda6aecbfc197c23d5b0a00f19d6fb4
           git apply ../awe-clear-glass.patch
       - name: Install xcodegen
         script: brew install xcodegen || true

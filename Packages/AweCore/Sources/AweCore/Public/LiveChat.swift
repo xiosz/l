@@ -215,6 +215,9 @@ public final class LiveChat {
     /// 双击点赞。连点攒在一起发，失败不提示也不重发
     public func like() throws {
         guard AweClient.shared.session == .signedIn else { throw AweError.needsLogin }
+        #if DEBUG
+        if DebugInbox.isOn { return }
+        #endif
         taps += 1
         guard liking == nil else { return }
         liking = Task { [weak self] in

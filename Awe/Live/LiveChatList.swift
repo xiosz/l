@@ -65,7 +65,7 @@ struct LiveChatList: View {
 }
 
 /// 一条聊天：牌子、名字、内容，垫一层很淡的底，浅色画面上也看得清
-private struct LiveLine: View {
+struct LiveLine: View {
     let message: LiveChat.Message
     /// 抖音直播间里名字的浅蓝
     static let nameColor = Color(red: 0.6, green: 0.89, blue: 1)
@@ -94,12 +94,12 @@ private struct LiveLine: View {
 
 private extension View {
     func bubble() -> some View {
-        padding(.horizontal, 10).padding(.vertical, 5).background(.black.opacity(0.36), in: .rect(cornerRadius: 14))
+        padding(.horizontal, 9).padding(.vertical, 4).background(.black.opacity(0.28), in: .rect(cornerRadius: 12))
     }
 }
 
 /// 礼物图、大表情、牌子：透明底，没下来之前不占灰块
-private struct LiveImage: View {
+struct LiveImage: View {
     let url: URL
     @State private var image: UIImage?
     var body: some View {

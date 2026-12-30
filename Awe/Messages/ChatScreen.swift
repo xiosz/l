@@ -19,7 +19,14 @@ struct ChatScreen: View {
         let list = chat.messages
         ScrollView {
             LazyVStack(spacing: 0) {
-                if chat.hasMore { ProgressView().padding(16).onAppear { Task { await chat.loadOlder() } } }
+                if chat.hasMore {
+                    if chat.olderLoadFailed {
+                        Button("加载历史消息失败，点击重试") { Task { await chat.loadOlder() } }
+                            .font(.footnote).padding(16)
+                    } else {
+                        ProgressView().padding(16).onAppear { Task { await chat.loadOlder() } }
+                    }
+                }
                 ForEach(Array(list.enumerated()), id: \.element.id) { i, m in
                     let before = i > 0 ? list[i - 1] : nil
                     let breaks = before.map { m.date.timeIntervalSince($0.date) > 300 } ?? true

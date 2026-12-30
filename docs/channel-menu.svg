@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="320" viewBox="0 0 64 160" fill="none" role="img" aria-label="四个频道下拉菜单">
+  <defs>
+    <linearGradient id="menuGlass" x1="32" y1="0" x2="32" y2="160" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity="0.2"/>
+      <stop offset="0.5" stop-color="#FFFFFF" stop-opacity="0.1"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0.05"/>
+    </linearGradient>
+  </defs>
+  <rect x="0.75" y="0.75" width="62.5" height="158.5" rx="25.25" fill="#13151B" fill-opacity="0.58"/>
+  <rect x="0.75" y="0.75" width="62.5" height="158.5" rx="25.25" fill="url(#menuGlass)"/>
+  <rect x="0.75" y="0.75" width="62.5" height="158.5" rx="25.25" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="1.5"/>
+  <text x="32" y="25" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', sans-serif" font-size="15" font-weight="700" fill="#FFFFFF">推荐</text>
+  <text x="32" y="65" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', sans-serif" font-size="15" font-weight="500" fill="#FFFFFF" fill-opacity="0.55">直播</text>
+  <text x="32" y="105" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', sans-serif" font-size="15" font-weight="500" fill="#FFFFFF" fill-opacity="0.55">同城</text>
+  <text x="32" y="145" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', sans-serif" font-size="15" font-weight="500" fill="#FFFFFF" fill-opacity="0.55">关注</text>
+  <rect x="24.5" y="150" width="15" height="2.5" rx="1.25" fill="#FFFFFF"/>
+</svg>

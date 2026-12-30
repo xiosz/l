@@ -1,5 +1,5 @@
 diff --git a/Awe/AweApp.swift b/Awe/AweApp.swift
-index 87b8310..c9744a7 100644
+index 1beda81..150bb40 100644
 --- a/Awe/AweApp.swift
 +++ b/Awe/AweApp.swift
 @@ -1,6 +1,7 @@
@@ -37,7 +37,7 @@ index 87b8310..c9744a7 100644
  
      var body: some Scene {
          WindowGroup {
-@@ -148,6 +167,8 @@ struct RootView: View {
+@@ -152,6 +171,8 @@ struct RootView: View {
      @Environment(Router.self) private var router
      @Namespace private var wall
      @AppStorage(Appearance.key) private var appearance = 0
@@ -46,7 +46,7 @@ index 87b8310..c9744a7 100644
  
      var body: some View {
          @Bindable var router = router
-@@ -172,6 +193,38 @@ struct RootView: View {
+@@ -176,6 +197,38 @@ struct RootView: View {
              }
          }
          .animation(.smooth(duration: 0.3), value: router.notice)
@@ -85,7 +85,7 @@ index 87b8310..c9744a7 100644
          .onChange(of: client.generation) {
              router.following.reset()
              Task { await router.recommended.renew() }
-@@ -192,6 +245,11 @@ struct RootView: View {
+@@ -196,6 +249,11 @@ struct RootView: View {
          }
      }
  
@@ -275,10 +275,10 @@ index c5e06bc..2ba9cd9 100644
  }
  
 diff --git a/Awe/Feed/PostPanel.swift b/Awe/Feed/PostPanel.swift
-index c10986c..b361180 100644
+index 3022e68..5126b91 100644
 --- a/Awe/Feed/PostPanel.swift
 +++ b/Awe/Feed/PostPanel.swift
-@@ -374,14 +374,7 @@ private struct PostHeader: View {
+@@ -384,14 +384,7 @@ private struct PostHeader: View {
              }
              .padding(.trailing, strip > 40 ? strip - 20 : 0)
              if !post.caption.isEmpty { PanelCaption(text: post.caption).id(post.id).padding(.trailing, strip > 40 ? strip - 20 : 0) }
@@ -294,7 +294,7 @@ index c10986c..b361180 100644
              Text(r.comments > 0 ? "\(r.comments.short) 条评论" : "评论").font(.headline).padding(.top, 4)
          }
      }
-@@ -495,18 +488,10 @@ struct PictureViewer: View {
+@@ -505,18 +498,10 @@ struct PictureViewer: View {
  }
  
  extension Date {
@@ -318,7 +318,7 @@ index c10986c..b361180 100644
      }
  }
 diff --git a/Awe/Feed/SpeedHold.swift b/Awe/Feed/SpeedHold.swift
-index 55d0466..b83724a 100644
+index 10de933..bc59426 100644
 --- a/Awe/Feed/SpeedHold.swift
 +++ b/Awe/Feed/SpeedHold.swift
 @@ -3,7 +3,7 @@ import AweCore
@@ -356,7 +356,7 @@ index 55d0466..b83724a 100644
              case .none: break
 @@ -73,7 +69,6 @@ struct SpeedHold: UIGestureRecognizerRepresentable {
              switch c.mode {
-             case .wheel: wheel.ended()
+             case .wheel: wheel.ended(g.state == .ended)
              case .speed:
 -                if g.state == .ended, locks, let b = pool.boost { pool.rate = b }
                  pool.boost = nil
@@ -372,10 +372,10 @@ index 55d0466..b83724a 100644
          .foregroundStyle(.white)
          .animation(.snappy(duration: 0.18), value: speed)
 diff --git a/Awe/Feed/WatchScreen.swift b/Awe/Feed/WatchScreen.swift
-index f6e4ab7..20de1f8 100644
+index 775e090..9f24912 100644
 --- a/Awe/Feed/WatchScreen.swift
 +++ b/Awe/Feed/WatchScreen.swift
-@@ -31,6 +31,10 @@ struct WatchScreen: View {
+@@ -32,6 +32,10 @@ struct WatchScreen: View {
      @State private var captionHit = CGRect.zero
      /// 工具条点开了；它正放着，按住的时候也算
      @State private var showsTools = false
@@ -384,9 +384,9 @@ index f6e4ab7..20de1f8 100644
 +    @State private var isTheater = false
 +    @State private var theaterIdle: Task<Void, Never>?
      @State private var isToolsUp = false
+     @State private var channelMenuOpen = false
      @State private var press = ToolPress()
-     /// 系统把工具栏放在侧边（Duo 外屏、内屏横着）。没有侧栏时按钮放右下角
-@@ -70,7 +74,8 @@ struct WatchScreen: View {
+@@ -72,7 +76,8 @@ struct WatchScreen: View {
              let isWide = !theater && (geo.size.width >= 744 || (geo.size.width >= 640 && geo.size.width > geo.size.height))
              // 全屏看的时候底下那一条只在暂停、倍速、拖进度时出来，接着放就收走
              let isPaused = model.pool.clock.isPaused, isLive = model.current?.live != nil
@@ -396,7 +396,7 @@ index f6e4ab7..20de1f8 100644
              // 已经横着就一直放开，翻到竖屏视频也不会突然转回去
              let turns = isFront && !router.showsLogin && (theater || isWideVideo && !showsPanel && !writes)
              // 只有右边多出来的才是 Duo 的竖排系统栏，画面要让开；直板机横过来两边一样宽，画面照整块屏居中
-@@ -111,7 +116,7 @@ struct WatchScreen: View {
+@@ -113,7 +118,7 @@ struct WatchScreen: View {
                      let strip = media > box.width - rail + 1 ? 0 : rail
                      VStack(spacing: 12) {
                          // 面板开着、正在拖进度时让画面干净
@@ -405,7 +405,7 @@ index f6e4ab7..20de1f8 100644
                          if !hidesText, !post.isGallery {
                              DanmakuSwitch(write: write).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6).padding(.bottom, -14).transition(.opacity)
                          }
-@@ -128,9 +133,8 @@ struct WatchScreen: View {
+@@ -130,9 +135,8 @@ struct WatchScreen: View {
                                  .matchedTransitionSource(id: "panel", in: glass)
                                  .transition(.blurReplace)
                          } else {
@@ -417,7 +417,7 @@ index f6e4ab7..20de1f8 100644
                                  opened(post)
                                  // 面板还没长出来，玻璃条就先淡掉
                                  if post.live == nil { sheetHeight = full * Self.panelFraction }
-@@ -143,7 +147,7 @@ struct WatchScreen: View {
+@@ -145,7 +149,7 @@ struct WatchScreen: View {
                      .animation(.smooth(duration: 0.25), value: post.id)
                      .animation(.smooth(duration: 0.2), value: scrub == nil)
                          // 竖屏视频两边空着的时候，玻璃条收在画面里面
@@ -426,7 +426,7 @@ index f6e4ab7..20de1f8 100644
                          .padding(.horizontal, 12)
                          // 系统栏在左边时，面板要让开它；胶囊矮，碰不到
                          .padding(.leading, docks ? safe.leading : 0)
-@@ -168,6 +172,19 @@ struct WatchScreen: View {
+@@ -170,6 +174,19 @@ struct WatchScreen: View {
                          .allowsHitTesting(false)
                          .transition(.opacity)
                  }
@@ -446,7 +446,7 @@ index f6e4ab7..20de1f8 100644
                  // 玻璃条被面板盖住的时候，倍速提示浮在画面上
                  if let b = model.pool.boost, below > 40 || docks {
                      SpeedLabel(speed: b, locks: locksSpeed).padding(.horizontal, 18).frame(height: 44).glassEffect(.regular, in: .capsule)
-@@ -178,6 +195,15 @@ struct WatchScreen: View {
+@@ -180,6 +197,15 @@ struct WatchScreen: View {
                }
                .animation(.smooth(duration: 0.2), value: model.pool.boost == nil)
                .sensoryFeedback(trigger: model.pool.boost != nil) { was, now in now && !was ? .impact(weight: .medium, intensity: 0.9) : nil }
@@ -462,15 +462,15 @@ index f6e4ab7..20de1f8 100644
                .gesture(SpeedHold(pool: model.pool, locks: $locksSpeed, width: width,
                                   wheel: WheelHold(began: { wheelBegan($0, width: width, full: full) },
                                                    moved: { wheelMoved($0) }, ended: wheelEnded)) {
-@@ -218,7 +244,6 @@ struct WatchScreen: View {
-                   HStack(spacing: 10) {
-                       ChannelBar(isSwiping: isSwiping)
+@@ -222,7 +248,6 @@ struct WatchScreen: View {
+                           .background { if channelMenuOpen { channelMenuObserver } }
+                           .onDisappear { channelMenuOpen = false }
                        Spacer(minLength: 8)
 -                      if isWideVideo, Orientation.shared.isSlab { theaterEntry }
                        Button { router.open(.search) } label: {
                            Image(systemName: "magnifyingglass").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
                                .frame(width: 40, height: 40).contentShape(.circle)
-@@ -234,13 +259,13 @@ struct WatchScreen: View {
+@@ -238,13 +263,13 @@ struct WatchScreen: View {
                    StreamFlash(stream: router.stream, isSwiping: isSwiping)
                        .position(x: (width - safe.trailing + safe.leading) / 2, y: press.barY)
                }
@@ -488,7 +488,7 @@ index f6e4ab7..20de1f8 100644
                }
                WatchTools(model: model, isMain: isMain, press: press, namesOnRight: press.center.x < width / 2,
                           room: hasStrip ? full - press.center.y - (isWide ? 0 : Self.barBottom(safe) + 54 - 10) : press.center.y, opensUp: !hasStrip, isOpen: $showsTools) { up in
-@@ -249,13 +274,7 @@ struct WatchScreen: View {
+@@ -253,13 +278,7 @@ struct WatchScreen: View {
                    if up, !isWide { showsPanel = false }
                }
                .position(press.center)
@@ -503,7 +503,7 @@ index f6e4ab7..20de1f8 100644
                // 全屏看时的退出，和底下那一条一起进出
                if theater {
                    Button { Orientation.shared.turn(landscape: false) } label: {
-@@ -265,13 +284,14 @@ struct WatchScreen: View {
+@@ -269,13 +288,14 @@ struct WatchScreen: View {
                            .glassEffect(.regular.tint(.black.opacity(0.12)), in: .circle)
                    }
                    .buttonStyle(.plain).accessibilityLabel("退出全屏")
@@ -515,12 +515,12 @@ index f6e4ab7..20de1f8 100644
                }
              }
              // 转屏、折叠以后按钮换了地方
-             .onChange(of: geo.frame(in: .global)) { showsTools = false }
+             .onChange(of: geo.frame(in: .global)) { showsTools = false; channelMenuOpen = false }
 +            .onChange(of: theater) { _, on in isTheater = on; if on { showTheaterUI() } else { theaterUI = false; theaterIdle?.cancel() } }
              .onChange(of: turns) { _, on in Orientation.shared.allowLandscape(on, for: page) }
              .onChange(of: fold != nil) { _, on in if on { isClean = false } }
              .coordinateSpace(.named("watch"))
-@@ -312,9 +332,7 @@ struct WatchScreen: View {
+@@ -320,9 +340,7 @@ struct WatchScreen: View {
          .toolbar {
              // 侧边最多两颗：私信有未读，一直看得见；别的都在工具里
              if hasStrip, !isClean {
@@ -531,23 +531,31 @@ index f6e4ab7..20de1f8 100644
                      ToolbarItem(placement: .topBarLeading) { Button("返回", systemImage: "chevron.backward", action: router.back) }
                  }
                  ToolbarItem(placement: .topBarTrailing) {
-@@ -338,9 +356,14 @@ struct WatchScreen: View {
-             // 换了一条流
+@@ -348,9 +366,12 @@ struct WatchScreen: View {
              showsPanel = false; showsTools = false; writes = false; readsAll = false; scrub = nil; isClean = false
          }
--        .onChange(of: isFront) { _, front in if !front { showsPanel = false; showsTools = false; writes = false } }
-+        .onChange(of: isFront) { _, front in
-+            if !front { showsPanel = false; showsTools = false; writes = false }
+         .onChange(of: isFront) { _, front in
+-            guard !front else { return }
+-            cancelWheel()
+-            showsPanel = false; showsTools = false; writes = false; channelMenuOpen = false
++            if !front {
++                cancelWheel()
++                showsPanel = false; showsTools = false; writes = false; channelMenuOpen = false
++            }
 +            // 从作者主页返回时复位，避免底栏被滑动/面板状态藏住
 +            else { isSwiping = false; sheetHeight = 0; showsPanel = false }
-+        }
-         .onChange(of: model.current?.id) { writes = false; readsAll = false; showsTools = false; isZoomed = false }
+         }
+         .onChange(of: model.current?.id) {
+             cancelWheel()
+@@ -358,6 +379,7 @@ struct WatchScreen: View {
+         }
+         .onChange(of: scenePhase) { _, phase in if phase != .active { cancelWheel(); channelMenuOpen = false } }
          .onChange(of: showsPanel) { _, on in if on { showsTools = false } else { closePanel() } }
 +        .onChange(of: showsTools) { _, on in if !on, isTheater, theaterUI { showTheaterUI() } }
      }
  
-     /// 主要的四条流横着排，一次划一条；别的地方点进来的就这一条
-@@ -500,8 +523,24 @@ struct WatchScreen: View {
+     /// 菜单展开时才观察播放和互动变化。键盘、辅助功能也能触发这些操作。
+@@ -549,8 +571,24 @@ struct WatchScreen: View {
          withAnimation(.smooth(duration: 0.3)) { writes = true }
      }
  
@@ -572,7 +580,7 @@ index f6e4ab7..20de1f8 100644
          if isClean { return false }
          if writes { withAnimation(.smooth(duration: 0.3)) { writes = false }; return true }
          if showsPanel { withAnimation(.smooth(duration: 0.4)) { showsPanel = false }; return true }
-@@ -510,15 +549,36 @@ struct WatchScreen: View {
+@@ -559,15 +597,36 @@ struct WatchScreen: View {
          return false
      }
  
@@ -836,10 +844,10 @@ index e61ffbe..58907ba 100644
                  "inputRVector": CIVector(x: gain * keep, y: 0, z: 0, w: 0),
                  "inputGVector": CIVector(x: 0, y: gain * keep, z: 0, w: 0),
 diff --git a/Awe/Shared/ToolStrip.swift b/Awe/Shared/ToolStrip.swift
-index f791360..be606af 100644
+index e5d946b..be606af 100644
 --- a/Awe/Shared/ToolStrip.swift
 +++ b/Awe/Shared/ToolStrip.swift
-@@ -65,100 +65,145 @@ final class ToolPress {
+@@ -65,105 +65,145 @@ final class ToolPress {
  struct ToolStrip: View {
      let items: [ToolItem]
      let press: ToolPress
@@ -854,6 +862,12 @@ index f791360..be606af 100644
      var onShow: (Bool) -> Void = { _ in }
 -    /// 按住选中的是菜单，松手后由它自己弹出来
      @State private var menu: String?
+-
+-    private static let width: CGFloat = 48
+-    private var cellHeight: CGFloat {
+-        // 首次布局时按钮的位置还没量到，可用高度可能是零。
+-        guard !items.isEmpty, room > Self.drop + 14 else { return 0 }
+-        return min(46, (room - Self.drop - 14) / CGFloat(items.count))
 +    @State private var idle: Task<Void, Never>?
 +    /// 自定义顺序（长按拖动排序，持久化）
 +    @State private var order: [String] = UserDefaults.standard.stringArray(forKey: "tool.order") ?? []
@@ -864,13 +878,11 @@ index f791360..be606af 100644
 +            let ia = order.firstIndex(of: a.title) ?? Int.max, ib = order.firstIndex(of: b.title) ?? Int.max
 +            return ia == ib ? (items.firstIndex { $0.title == a.title } ?? 0) < (items.firstIndex { $0.title == b.title } ?? 0) : ia < ib
 +        }
-+    }
- 
--    private static let width: CGFloat = 48
--    private var cellHeight: CGFloat { min(46, (room - Self.drop - 14) / CGFloat(max(items.count, 1))) }
+     }
 -    /// 从按钮中心到第一格上沿
 -    private static let drop: CGFloat = 36
 -    private var height: CGFloat { CGFloat(items.count) * cellHeight + 2 }
++
 +    /// 气泡弹窗：3 列九宫格，跟随系统液态玻璃
 +    private static let cols = 3
 +    private static let cellW: CGFloat = 68, cellH: CGFloat = 58, drop: CGFloat = 36
@@ -1022,6 +1034,7 @@ index f791360..be606af 100644
 -    /// 只看高低，左右偏一点没关系。还在按钮上，或者滑出头了，就是没选
 +    /// 按住滑动选格：按九宫格位置算
      private func pointed(by t: CGSize) -> Int? {
+-        guard cellHeight > 0 else { return nil }
 -        // 往上展开时，最上面那格离按钮最远
          let y = opensUp ? height + t.height + Self.drop : t.height - Self.drop
 -        guard y > (opensUp ? -24 : -8), y < height + (opensUp ? 8 : 24), abs(t.width) < 110 else { return nil }
@@ -1050,10 +1063,10 @@ index 4508218..a38b189 100644
      }).filter(x => x && x.id && (Object.keys(x.hls).length || Object.keys(x.flv).length));
      return JSON.stringify({ status: r.s, code: d.status_code ?? null, msg: d.status_msg || null, diag: diag(r, d), items, cursor: nextCur(d), hasMore: !!d.has_more });
 diff --git a/Packages/AweCore/Sources/AweCore/Bridge/DouyinBridge.swift b/Packages/AweCore/Sources/AweCore/Bridge/DouyinBridge.swift
-index 99d4a91..dd4e410 100644
+index 24811f5..aa87d98 100644
 --- a/Packages/AweCore/Sources/AweCore/Bridge/DouyinBridge.swift
 +++ b/Packages/AweCore/Sources/AweCore/Bridge/DouyinBridge.swift
-@@ -1052,7 +1052,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
+@@ -1054,7 +1054,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
        const room = it.room, su = room.stream_url || {}, o = room.owner || {};
        return { id: String(room.id_str || room.id), webRid: String(it.web_rid || o.web_rid || ''), title: room.title || '',
          owner: o.nickname || '', avatar: first(o.avatar_thumb), cover: first(room.cover), ownerSec: o.sec_uid || null, ownerUID: o.id_str || (o.id ? String(o.id) : null), ownerFollow: (o.follow_info && o.follow_info.follow_status) || 0,
@@ -1062,7 +1075,7 @@ index 99d4a91..dd4e410 100644
          hls: su.hls_pull_url_map || {}, flv: compatibleLiveFLV(su), portrait: su.stream_orientation !== 2, def: su.default_resolution || null };
      }).filter(x => Object.keys(x.hls).length > 0 || Object.keys(x.flv).length > 0);
      return JSON.stringify({ status: r.s, items });
-@@ -1073,7 +1073,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
+@@ -1075,7 +1075,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
        const room = it.data, su = room.stream_url || {}, o = room.owner || {};
        return { id: String(room.id_str || room.id), webRid: String(it.web_rid || o.web_rid || ''), title: room.title || '',
          owner: o.nickname || '', avatar: first(o.avatar_thumb), cover: first(room.cover), ownerSec: o.sec_uid || null, ownerUID: o.id_str || (o.id ? String(o.id) : null), ownerFollow: (o.follow_info && o.follow_info.follow_status) || 0,
@@ -1071,7 +1084,7 @@ index 99d4a91..dd4e410 100644
          hls: su.hls_pull_url_map || {}, flv: compatibleLiveFLV(su), portrait: su.stream_orientation !== 2, def: su.default_resolution || null };
      }).filter(x => Object.keys(x.hls).length > 0 || Object.keys(x.flv).length > 0);
      return JSON.stringify({ status: r.s, items });
-@@ -1349,7 +1349,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
+@@ -1352,7 +1352,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
        if (!Object.keys(hls).length && !Object.keys(flv).length) return null;
        const portrait = su.stream_orientation !== 2;
        const cover = first(rd.cover) || first(o.avatar_large) || null;

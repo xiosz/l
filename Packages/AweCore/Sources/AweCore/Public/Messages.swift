@@ -341,6 +341,7 @@ public final class Chat {
     @ObservationIgnored private var oldest: UInt64 = 0
     public private(set) var needsLogin = false
     @ObservationIgnored private var loadingOlder = false
+    public private(set) var olderLoadFailed = false
     @ObservationIgnored private var round = 0
     @ObservationIgnored private var images: [String: Data] = [:]
     private var im: DYNativeIM { .shared }
@@ -406,8 +407,12 @@ public final class Chat {
     public func loadOlder() async {
         guard hasMore, !loadingOlder, oldest > 0, let c = remote else { return }
         loadingOlder = true
+        olderLoadFailed = false
         defer { loadingOlder = false }
-        guard let page = try? await im.messagePage(c, before: oldest) else { return }
+        guard let page = try? await im.messagePage(c, before: oldest) else {
+            olderLoadFailed = !Task.isCancelled
+            return
+        }
         merge(page.messages)
         let first = page.messages.map(\.index).min() ?? 0
         hasMore = page.hasMore && first > 0 && first < oldest

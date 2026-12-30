@@ -23,13 +23,15 @@ final class CommentsModel {
     @ObservationIgnored private var hasMore = true
     @ObservationIgnored private var replyCursor: [String: String?] = [:]
     @ObservationIgnored private let client = AweClient.shared
+    /// 面板收起后保留的滚动位置。跟着模型在同一个视频内复用，换视频时随模型一起释放
+    @ObservationIgnored var scrollPosition = ScrollPosition(idType: String.self)
 
     init(_ post: Post) { self.post = post; total = post.comments }
 
     func loadMore() async {
         guard !isLoading, hasMore else { return }
         isLoading = true
-        defer { isLoading = false; hasLoaded = true }
+        defer { isLoading = false }
         do {
             let r = try await client.comments(post, cursor)
             let seen = Set(items.map(\.id))
@@ -38,7 +40,13 @@ final class CommentsModel {
             cursor = r.page.next
             hasMore = r.page.next != nil && !r.page.items.isEmpty
             error = nil
-        } catch { self.error = error.localizedDescription }
+            hasLoaded = true
+        } catch is CancellationError {
+            // 关闭面板打断了首次加载：下次打开接着拉
+        } catch {
+            self.error = error.localizedDescription
+            hasLoaded = true
+        }
     }
 
     func shown(_ c: Comment) -> Int { closing.contains(c.id) ? 0 : replies[c.id]?.joined().count ?? 0 }
@@ -109,7 +117,7 @@ struct PostPanel: View {
     var bottomGap: CGFloat?
     @Environment(AweClient.self) private var client
     @Environment(Router.self) private var router
-    @State private var model: CommentsModel
+    @Bindable private var model: CommentsModel
     @State private var draft = Draft()
     @State private var target: (thread: Comment, reply: Comment?)?
     @State private var isSending = false
@@ -124,25 +132,30 @@ struct PostPanel: View {
         self.post = post
         self.feed = model
         self.close = close
-        _model = State(initialValue: CommentsModel(post))
+        self.model = model.comments(for: post)
     }
 
     private func openAuthor(_ a: Author) { close(); router.open(.author(a)) }
 
     var body: some View {
-        ScrollViewReader { scroll in ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                PostHeader(post: post, model: feed, strip: strip, openAuthor: openAuthor) { close(); router.open(.settings) }
-                    .padding(.horizontal, 20).padding(.bottom, 14)
-                ForEach(model.items) { c in
-                    thread(c, scroll).id(c.id)
-                        .onAppear { if c.id == model.items.last?.id { Task { await model.loadMore() } } }
+        ScrollViewReader { scroll in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    PostHeader(post: post, model: feed, strip: strip, openAuthor: openAuthor) { close(); router.open(.settings) }
+                        .padding(.horizontal, 20).padding(.bottom, 14)
+                        .id("post-header")
+                    ForEach(model.items) { c in
+                        thread(c, scroll).id(c.id)
+                            .onAppear { if c.id == model.items.last?.id { Task { await model.loadMore() } } }
+                    }
+                    if model.isLoading { ProgressView().frame(maxWidth: .infinity).padding(24).id("post-loading") }
+                    if model.items.isEmpty, model.hasLoaded, !model.isLoading { empty.padding(.top, 20).id("post-empty") }
                 }
-                if model.isLoading { ProgressView().frame(maxWidth: .infinity).padding(24) }
-                if model.items.isEmpty, model.hasLoaded, !model.isLoading { empty.padding(.top, 20) }
+                .padding(.bottom, 8)
+                .scrollTargetLayout()
             }
-            .padding(.bottom, 8)
-        }}
+            .scrollPosition($model.scrollPosition)
+        }
         .contentMargins(.top, 28, for: .scrollContent)
         .scrollDismissesKeyboard(.interactively)
         .scrollEdgeEffectStyle(.soft, for: .all)
@@ -153,10 +166,7 @@ struct PostPanel: View {
             withAnimation(.smooth(duration: 0.25)) { strip = new }
         }
         .onAppear { client.warmUp() }
-        .task(id: post.id) {
-            if model.post.id != post.id { model = CommentsModel(post); target = nil; draft.clear(); attachment = nil }
-            await model.loadMore()
-        }
+        .task(id: ObjectIdentifier(model)) { if !model.hasLoaded { await model.loadMore() } }
         .fullScreenCover(item: $picture) { PictureViewer(url: $0.full ?? $0.thumb) }
         .hostsLogin()
     }
@@ -374,14 +384,7 @@ private struct PostHeader: View {
             }
             .padding(.trailing, strip > 40 ? strip - 20 : 0)
             if !post.caption.isEmpty { PanelCaption(text: post.caption).id(post.id).padding(.trailing, strip > 40 ? strip - 20 : 0) }
-            HStack(spacing: 0) {
-                action(r.isLiked ? "heart.fill" : "heart", r.likes.short, "赞", tint: r.isLiked ? .brand : nil, bounce: r.pokes) { r.pokeLike(post, client: client, router: router) }
-                action(r.isCollected ? "star.fill" : "star", r.collects.short, "收藏", tint: r.isCollected ? .yellow : nil) { r.toggleCollect(post, client: client, router: router) }
-                Button { shares = true } label: { label("square.and.arrow.up", post.shares.short, nil) }.buttonStyle(.plain).accessibilityLabel("分享")
-                    .background(Color.clear.sheet(isPresented: $shares) { ShareSheet(post: post) })
-                MoreMenu(post: post, model: model, openSettings: openSettings) { label("ellipsis", nil, nil) }
-            }
-            .padding(.horizontal, -4)
+            // 点赞/收藏/分享已移到主页面进度条；更多里的互动已移到工具条
             Text(r.comments > 0 ? "\(r.comments.short) 条评论" : "评论").font(.headline).padding(.top, 4)
         }
     }
@@ -449,40 +452,56 @@ private struct MoreMenu<Label: View>: View {
 
 extension Comment.Picture: @retroactive Identifiable { public var id: URL? { full ?? thumb } }
 
+/// 看大图。往下拉，图跟着手指走、后面的页面透出来，拉够了松手就关
 struct PictureViewer: View {
     let url: URL?
     var key = ""
     var data: Data?
     @Environment(\.dismiss) private var dismiss
     @State private var image: UIImage?
+    /// 手指拉了多远，松手或者被系统打断就自己弹回去
+    @GestureState(resetTransaction: Transaction(animation: .spring(duration: 0.35))) private var pull = CGSize.zero
+    /// 拉够了，图自己往下走完
+    @State private var fall: CGSize?
+
     var body: some View {
+        let at = fall ?? pull, far = min(max(at.height, 0) / 320, 1)
         NavigationStack {
             Group { if let image { Image(uiImage: image).resizable().scaledToFit() } else { ProgressView() } }
+                .scaleEffect(1 - far * 0.3)
+                .offset(at)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(.black)
+                .contentShape(.rect)
                 .ignoresSafeArea()
+                .gesture(DragGesture()
+                    .updating($pull) { v, s, _ in if s != .zero || v.translation.height > 0 { s = v.translation } }
+                    .onEnded { v in if v.translation.height > 110 || (v.translation.height > 20 && v.predictedEndTranslation.height > 320) { leave(from: v.translation) } })
+                .containerBackground(.clear, for: .navigation)
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("关闭", systemImage: "xmark") { dismiss() } } }
         }
+        .background { Color.black.opacity(1 - far).ignoresSafeArea() }
+        .presentationBackground(.clear)
         .environment(\.colorScheme, .dark)
         .task {
             if let data { image = UIImage(data: data) } else if let url { image = await ImageStore.shared.image(url, pixels: 2400, key: key) }
         }
     }
+
+    private func leave(from at: CGSize) {
+        fall = at
+        withAnimation(.easeIn(duration: 0.2)) { fall = CGSize(width: at.width, height: 1200) } completion: {
+            var t = Transaction()
+            t.disablesAnimations = true
+            withTransaction(t) { dismiss() }
+        }
+    }
 }
 
 extension Date {
-    /// 刚刚 / 5分钟前 / 3小时前 / 2天前 / 08-14 / 2024-08-14
+    /// 具体日期：12月28日 / 2025年12月28日，不再显示几天前
     var relative: String {
-        let s = Date.now.timeIntervalSince(self)
-        switch s {
-        case ..<60: return "刚刚"
-        case ..<3600: return "\(Int(s / 60))分钟前"
-        case ..<86400: return "\(Int(s / 3600))小时前"
-        case ..<604800: return "\(Int(s / 86400))天前"
-        default:
-            let c = Calendar.current.dateComponents([.year, .month, .day], from: self)
-            let day = String(format: "%02d-%02d", c.month ?? 1, c.day ?? 1)
-            return c.year == Calendar.current.component(.year, from: .now) ? day : "\(c.year ?? 0)-\(day)"
-        }
+        let c = Calendar.current.dateComponents([.year, .month, .day], from: self)
+        let day = "\(c.month ?? 1)月\(c.day ?? 1)日"
+        return c.year == Calendar.current.component(.year, from: .now) ? day : "\(c.year ?? 0)年\(day)"
     }
 }

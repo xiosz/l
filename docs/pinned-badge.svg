@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="114" height="60" viewBox="0 0 38 20" fill="none" role="img" aria-label="置顶">
+  <rect x="1" y="1" width="36" height="18" rx="9" fill="#FFFFFF"/>
+  <text x="19" y="13.2" text-anchor="middle"
+        font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif"
+        font-size="10" font-weight="600" letter-spacing="0.4" fill="#000000">置顶</text>
+</svg>

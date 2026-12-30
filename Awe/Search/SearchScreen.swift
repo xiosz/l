@@ -71,7 +71,7 @@ struct SearchScreen: View {
             .padding(.horizontal, 16)
             if scope == .posts, let posts {
                 ScrollView { PostGrid(list: posts, style: .cards, emptyText: "没有找到相关作品", name: submitted ?? "") }
-                    .task(id: submitted) { if !posts.hasLoaded { await posts.loadMore() } }
+                    .task(id: ObjectIdentifier(posts)) { if !posts.hasLoaded { await posts.loadMore() } }
             } else if let users {
                 List(users.items) { a in
                     NavigationLink(value: Route.author(a)) {
@@ -88,7 +88,7 @@ struct SearchScreen: View {
                         else { ProgressView() }
                     }
                 }
-                .task(id: submitted) { if !users.hasLoaded { await users.loadMore() } }
+                .task(id: ObjectIdentifier(users)) { if !users.hasLoaded { await users.loadMore() } }
             }
         }
     }

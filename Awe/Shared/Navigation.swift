@@ -24,6 +24,7 @@ final class Paged<Item: Identifiable & Sendable> {
     private(set) var error: AweError?
     private(set) var hasLoaded = false
     @ObservationIgnored private(set) var cursor: String?
+    @ObservationIgnored private var generation = 0
     private(set) var hasMore = true
     @ObservationIgnored let fetch: (String?) async throws -> Page<Item>
 
@@ -37,10 +38,12 @@ final class Paged<Item: Identifiable & Sendable> {
 
     func loadMore() async {
         guard !isLoading, hasMore else { return }
+        let request = generation
         isLoading = true
-        defer { isLoading = false }
+        defer { if request == generation { isLoading = false } }
         do {
             let p = try await fetch(cursor)
+            guard request == generation else { return }
             // 同一批里也可能有重复的
             var seen = Set(items.map(\.id))
             items += p.items.filter { seen.insert($0.id).inserted }
@@ -49,15 +52,20 @@ final class Paged<Item: Identifiable & Sendable> {
             error = nil
             hasLoaded = true
         } catch is CancellationError {
-        } catch { self.error = error as? AweError ?? .failed(error.localizedDescription); hasLoaded = true }
+        } catch {
+            guard request == generation else { return }
+            self.error = error as? AweError ?? .failed(error.localizedDescription)
+            hasLoaded = true
+        }
     }
 
     /// 换一批。新的来了才换掉旧的，中间不空着
     func refresh() async {
         guard !isLoading else { return }
+        let request = generation
         isLoading = true
-        defer { isLoading = false }
-        guard let p = try? await fetch(nil), !p.items.isEmpty else { return }
+        defer { if request == generation { isLoading = false } }
+        guard let p = try? await fetch(nil), request == generation, !p.items.isEmpty else { return }
         var seen = Set<Item.ID>()
         let fresh = p.items.filter { seen.insert($0.id).inserted }
         withAnimation(.smooth(duration: 0.3)) { items = fresh }
@@ -68,6 +76,8 @@ final class Paged<Item: Identifiable & Sendable> {
     }
 
     func reload() async {
+        generation += 1
+        isLoading = false
         items = []
         cursor = nil
         hasMore = true
@@ -155,13 +165,26 @@ struct PostGrid: View {
                         .foregroundStyle(.white).shadow(color: .black.opacity(0.5), radius: 2, y: 0.5)
                         .padding(.horizontal, 7).padding(.vertical, 6)
                 }
+                .overlay(alignment: .topLeading) {
+                    if post.isPinned {
+                        Text("置顶")
+                            .font(.system(size: 10, weight: .semibold))
+                            .tracking(0.4)
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 8)
+                            .frame(height: 18)
+                            .background(.white, in: .capsule)
+                            .padding(6)
+                            .accessibilityLabel("置顶")
+                    }
+                }
                 .overlay { if watched { WatchedMark() } }
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .id(post.id)
         .matchedTransitionSource(id: post.id, in: zoom) { $0.clipShape(.rect(cornerRadius: 0)) }
-        .accessibilityLabel(watched ? "刚刚看过，\(post.caption)" : post.caption)
+        .accessibilityLabel((watched ? "刚刚看过，" : "") + (post.isPinned ? "置顶，" : "") + post.caption)
         .onAppear { if post.id == list.items.last?.id { Task { await list.loadMore() } } }
     }
 
@@ -207,7 +230,7 @@ private struct WatchedMark: View {
 
 extension View {
     /// 页面底下浮一个「刚刚看过」，点了滚回那条
-    func watchedJump(_ resume: GridResume) -> some View {
+    func watchedJump(_ resume: GridResume, bottom: CGFloat = 12) -> some View {
         overlay(alignment: .bottomTrailing) {
             if let id = resume.watched {
                 Button { resume.scroll(id) } label: {
@@ -215,7 +238,7 @@ extension View {
                         .padding(.horizontal, 14).frame(height: 40).contentShape(.capsule)
                 }
                 .buttonStyle(.plain).glassEffect(.regular.tint(.page.opacity(0.5)), in: .capsule)
-                .padding(.trailing, 16).padding(.bottom, 12)
+                .padding(.trailing, 16).padding(.bottom, bottom)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }

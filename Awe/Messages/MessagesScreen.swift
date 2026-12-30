@@ -37,7 +37,7 @@ struct MessagesScreen: View {
         .navigationTitle("消息")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: "\(client.generation)|\(client.session)") {
-            router.unread = await client.unreadNotices()
+            await router.countNotices()
             // 停在这一页时隔一会儿看一次新消息，离开就停
             while !Task.isCancelled {
                 await reload(8)

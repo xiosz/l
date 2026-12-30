@@ -46,6 +46,8 @@ final class VideoView: UIView, PlayerSurface {
         show(nil)
         stream = l
         l.frame = bounds
+        // 流里的直播卡片按比例留边，不铺满裁切（横屏直播才不会「太大」）；直播间是另一条路，不受影响
+        (l as? AVSampleBufferDisplayLayer)?.videoGravity = .resizeAspect
         layer.addSublayer(l)
     }
 

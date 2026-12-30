@@ -14,13 +14,11 @@ struct CornerButtons: View {
     let action: () -> Void
 
     @State private var frame = CGRect.zero
-    /// 液态玻璃跟随系统外观（App 里的外观设置优先，自动则跟随 iOS 系统）
-    @AppStorage(Appearance.key) private var appearance = Appearance.system.rawValue
-    private var scheme: ColorScheme {
-        Appearance(rawValue: appearance)?.scheme ?? (UITraitCollection.current.userInterfaceStyle == .dark ? .dark : .light)
-    }
 
     static let size = CGSize(width: 50, height: 104)
+    /// 主页面私信进了工具条，角上只剩工具一颗
+    var single = false
+    var height: CGFloat { single ? Self.size.height / 2 : Self.size.height }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -36,7 +34,7 @@ struct CornerButtons: View {
                 .onChange(of: isShown) { register() }
                 .accessibilityElement().accessibilityAddTraits(.isButton)
                 .accessibilityLabel(isOpen ? "收起工具" : "工具").accessibilityAction { press.tap() }
-            Button(action: action) {
+            if !single { Button(action: action) {
                 Image(systemName: symbol)
                     .overlay(alignment: .topTrailing) {
                         if badge > 0 {
@@ -48,11 +46,11 @@ struct CornerButtons: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(title)
+            }
         }
-        .font(.system(size: 18, weight: .medium)).foregroundStyle(.primary)
-        .environment(\.colorScheme, scheme)
+        .font(.system(size: 18, weight: .medium)).foregroundStyle(.white)
         .animation(.smooth(duration: 0.2), value: isOpen)
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .glassEffect(.clear.interactive(), in: .capsule)
         .opacity(isShown ? 1 : 0)
         .animation(.smooth(duration: 0.2), value: isShown)
     }

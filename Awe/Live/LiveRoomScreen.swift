@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+import AVFoundation
 import AweCore
 import SwiftUI
 
@@ -99,6 +100,7 @@ private struct LivePage: View {
     @State private var hearts = Hearts()
     @State private var lastLike = Date.distantPast
     @State private var heartButton = CGRect.zero
+    @State private var page = UUID()
 
     /// 画面和各块内容放哪儿
     private struct Plan {
@@ -116,7 +118,8 @@ private struct LivePage: View {
     private var plan: Plan {
         let aspect = player.size.map { $0.width / max($0.height, 1) } ?? (room.isPortrait ? 9.0 / 16 : 16.0 / 9)
         let stage = fold?.first ?? CGRect(origin: .zero, size: box)
-        let size = FeedCell.mediaSize(aspect: aspect, in: stage.size)
+        // 不裁剪、不拉伸：画面完整显示，宽度尽量铺满；剩余空间由氛围模糊背景填充，不留空白
+        let size = FeedCell.mediaSize(aspect: aspect, in: stage.size, cropping: false)
         var media = CGRect(x: stage.midX - size.width / 2, y: stage.midY - size.height / 2, width: size.width, height: size.height)
         // 状态栏收起来以后，内屏四边都能用；外屏右上角有摄像头孔，只有顶上那行要让。横着拿的普通 iPhone 两边照让
         let isRoomy = min(box.width, box.height) > 600, isUpright = box.height > box.width
@@ -151,15 +154,17 @@ private struct LivePage: View {
             return Plan(media: media, top: bar, talk: talk(x: left, y: y, width: box.width - left - right))
         }
         let isWide = box.width > box.height
-        let y = max(box.height * (isWide ? 0.5 : 0.58), bar.maxY + 12)
-        return Plan(media: media, top: bar, talk: talk(x: left, y: y, width: isWide ? 320 : box.width - left - right), splitsActions: isWide, edge: box.width - right)
+        // 弹幕自动避让画面：画面没占满时弹幕排在画面下方，画面铺满时才叠在画面下部（抖音样式）
+        let below = media.maxY + 8
+        let y = below < box.height * 0.62 ? max(below, bar.maxY + 12) : max(box.height * (isWide ? 0.5 : 0.58), bar.maxY + 12)
+        return Plan(media: media, top: bar, talk: talk(x: max(left, media.minX), y: y, width: isWide ? 320 : min(box.width - left - right, media.width)), splitsActions: isWide, edge: box.width - right)
     }
 
     var body: some View {
         let p = plan
         ZStack(alignment: .topLeading) {
             ZStack {
-                Ambient(url: room.cover)
+                Color(red: 0.09, green: 0.09, blue: 0.13)
                 picture.frame(width: p.media.width, height: p.media.height).clipped().position(x: p.media.midX, y: p.media.midY)
             }
             .contentShape(.rect)
@@ -192,7 +197,8 @@ private struct LivePage: View {
             guard isCurrent, client.session == .signedIn else { return }
             isFollowed = await client.isFollowing(room.owner)
         }
-        .onDisappear { player.close(); chat.close() }
+        .onAppear { Orientation.shared.allowLandscape(true, for: page) }
+        .onDisappear { Orientation.shared.allowLandscape(false, for: page); player.close(); chat.close() }
         .onChange(of: client.generation) { if isCurrent { chat.reload() } }
         // 打开多任务切换器时先停住，回来接着放最新的画面；退到后台就断开，回来重新连
         .onChange(of: phase) { old, new in
@@ -260,6 +266,7 @@ private struct LivePage: View {
                 .glassEffect(.regular, in: .circle)
         }
         .foregroundStyle(.white)
+        .holdsTaps()
     }
 
     private var host: some View {
@@ -295,7 +302,7 @@ private struct LivePage: View {
 
     @ViewBuilder private func audience(_ faces: Int) -> some View {
         let viewers = chat.viewers.prefix(faces)
-        let count = chat.online.map(\.short) ?? room.viewers
+        let count = chat.online.map { String($0) } ?? room.viewers
         if !count.isEmpty {
             HStack(spacing: 7) {
                 if !viewers.isEmpty {
@@ -348,6 +355,7 @@ private struct LivePage: View {
                 .transition(.blurReplace)
             } }
             .avoidsCamera()
+            .holdsTaps()
         }
     }
 
@@ -359,6 +367,11 @@ private struct LivePage: View {
                 .modifier(Round())
             ShareLink(item: room.webURL, subject: Text(room.owner.name), message: Text(room.title)) { Label("分享", systemImage: "arrowshape.turn.up.right.fill") }
                 .modifier(Round())
+            // 横屏模式：点一下横过来，再点竖回去；横屏单击清屏/显示交互
+            Button(box.width > box.height ? "竖屏" : "横屏", systemImage: "rectangle.landscape.rotate") {
+                Orientation.shared.turn(landscape: box.width <= box.height)
+            }
+            .modifier(Round())
             Menu("更多", systemImage: "ellipsis") {
                 Button("清屏", systemImage: "rectangle") { withAnimation(.smooth(duration: 0.25)) { isClear = true } }
                 Toggle("飞行弹幕", systemImage: "text.line.first.and.arrowtriangle.forward", isOn: $flies)
@@ -366,6 +379,7 @@ private struct LivePage: View {
             }
             .modifier(Round())
         }
+        .holdsTaps()
     }
 
     private struct Round: ViewModifier {
@@ -400,9 +414,16 @@ private struct LivePage: View {
     }
 }
 
+private extension View {
+    /// 按钮点偏一点，或者连点时按钮正忙，这一下会漏到画面上变成清屏，按钮就全没了。垫一层接住
+    func holdsTaps() -> some View {
+        background { Color.clear.contentShape(.rect).onTapGesture {}.padding(EdgeInsets(top: -8, leading: -12, bottom: -24, trailing: -12)) }
+    }
+}
+
 private struct LiveCanvas: UIViewRepresentable {
     let layer: CALayer
-    func makeUIView(context: Context) -> Host { let v = Host(); v.hosted = layer; v.layer.addSublayer(layer); v.isUserInteractionEnabled = false; return v }
+    func makeUIView(context: Context) -> Host { let v = Host(); v.hosted = layer; (layer as? AVSampleBufferDisplayLayer)?.videoGravity = .resizeAspectFill; v.layer.addSublayer(layer); v.isUserInteractionEnabled = false; return v }
     func updateUIView(_ v: Host, context: Context) {}
 
     final class Host: UIView {

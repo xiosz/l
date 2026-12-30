@@ -1,13 +1,33 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import AweCore
 import SwiftUI
+import WebKit
 
 @main
 struct AweApp: App {
+    @UIApplicationDelegateAdaptor(AweAppDelegate.self) private var appDelegate
     @State private var client = AweClient.shared
     @State private var router = Router()
 
-    init() { AweClient.logLaunch("init") }
+    init() {
+        AweClient.logLaunch("init")
+        Self.cleanOnLaunch()
+    }
+
+    /// 每次打开清理：网页缓存 + 臃肿的非登录 Cookie（防点赞 431 请求头过大），保留登录态
+    private static func cleanOnLaunch() {
+        let store = WKWebsiteDataStore.default()
+        store.removeData(ofTypes: [WKWebsiteDataTypeDiskCache, WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeOfflineWebApplicationCache],
+                         modifiedSince: .distantPast) {}
+        let keep: Set<String> = ["sessionid", "sessionid_ss", "sid_tt", "sid_guard", "uid_tt", "uid_tt_ss",
+                                 "ttwid", "passport_csrf_token", "msToken", "s_v_web_id", "__ac_nonce", "__ac_signature",
+                                 "odin_tt", "tt_chain_token", "login_time", "store-idc", "store-country-code"]
+        Task { @MainActor in
+            for c in await store.httpCookieStore.allCookies() where c.domain.contains("douyin") && !keep.contains(c.name) && !c.name.hasPrefix("__ac_") {
+                await store.httpCookieStore.deleteCookie(c)
+            }
+        }
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -22,12 +42,21 @@ struct AweApp: App {
 }
 
 #if DEBUG
-/// 没有对应机型的模拟器时，用 AWE_FRAME=393x852 在大屏上框出那个尺寸来看布局
-private struct DebugFrame: ViewModifier {
-    func body(content: Content) -> some View {
+/// 没有对应机型的模拟器时，用 AWE_FRAME=393x852 在展开的 Duo 上框出那个尺寸，当直板机看。转屏时跟着横过来
+struct DebugFrame: ViewModifier {
+    static let size: CGSize? = {
         let p = (ProcessInfo.processInfo.environment["AWE_FRAME"] ?? "").split(separator: "x").compactMap { Double($0) }
-        if p.count == 2 {
-            content.safeAreaPadding(.init(top: 59, leading: 0, bottom: 34, trailing: 0)).frame(width: p[0], height: p[1]).clipped()
+        return p.count == 2 ? CGSize(width: p[0], height: p[1]) : nil
+    }()
+
+    func body(content: Content) -> some View {
+        if let s = Self.size {
+            GeometryReader { geo in
+                let isWide = geo.size.width > geo.size.height
+                content.safeAreaPadding(isWide ? .init(top: 0, leading: 59, bottom: 21, trailing: 59) : .init(top: 59, leading: 0, bottom: 34, trailing: 0))
+                    .frame(width: isWide ? s.height : s.width, height: isWide ? s.width : s.height).clipped()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            }
         } else { content }
     }
 }
@@ -75,9 +104,13 @@ final class Router {
         case .live: live
         }
     }
-    var path: [Route] { didSet { if oldValue.first == .feed, path.isEmpty { left = stream } } }
+    var path: [Route] { didSet { if oldValue.first == .feed, path.isEmpty { lastStream = stream } } }
     /// 从哪条流回到首页的，首页底下那颗胶囊回得去
-    private(set) var left: Stream?
+    private var lastStream: Stream?
+    var left: Stream? {
+        guard let lastStream, StreamOrder.shared.shown.contains(lastStream) else { return nil }
+        return lastStream
+    }
     /// 这次是从胶囊放大出来的，不是从卡片
     private(set) var fromPill = false
     func resume() {
@@ -92,6 +125,7 @@ final class Router {
     @ObservationIgnored var loginHosts: [UUID] = []
     /// 评论、赞这些互动消息的未读数
     var unread = 0
+    func countNotices() async { if let n = await AweClient.shared.unreadNotices() { unread = n } }
     /// 消息按钮上的角标，设置里可以关掉
     var allUnread: Int { hidesBadge ? 0 : unread + Inbox.shared.unread }
     var hidesBadge = UserDefaults.standard.bool(forKey: "badge.hidden") { didSet { UserDefaults.standard.set(hidesBadge, forKey: "badge.hidden") } }
@@ -137,6 +171,8 @@ struct RootView: View {
     @Environment(Router.self) private var router
     @Namespace private var wall
     @AppStorage(Appearance.key) private var appearance = 0
+    @AppStorage("xiaozhe.notice.seen") private var noticeSeen = false
+    @State private var showsNotice = false
 
     var body: some View {
         @Bindable var router = router
@@ -161,6 +197,38 @@ struct RootView: View {
             }
         }
         .animation(.smooth(duration: 0.3), value: router.notice)
+        .overlay {
+            if showsNotice {
+                ZStack {
+                    Color.black.opacity(0.45).ignoresSafeArea()
+                        .onTapGesture { dismissNotice() }
+                    VStack(spacing: 14) {
+                        Text("小泽").font(.title2.weight(.bold))
+                        Text("本 App 基于开源项目 Awe 改版，仅供个人学习使用。\n\n完全免费，没有任何收费窗口；不维护、不更新，出现问题请自行处理。\n\n请勿外传或用于商业用途。")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .lineSpacing(4)
+                        Button("知道了") { dismissNotice() }
+                            .font(.subheadline.weight(.semibold))
+                            .padding(.horizontal, 28).padding(.vertical, 10)
+                            .glassEffect(.regular.interactive(), in: .capsule)
+                    }
+                    .padding(24)
+                    .frame(maxWidth: 320)
+                    .glassEffect(.regular, in: .rect(cornerRadius: 28))
+                    .padding(.horizontal, 32)
+                }
+                .transition(.opacity.combined(with: .scale(scale: 0.94)))
+            }
+        }
+        .animation(.smooth(duration: 0.3), value: showsNotice)
+        .task {
+            // 首次打开延迟 2 秒弹一次
+            guard !noticeSeen else { return }
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { showsNotice = true }
+        }
         .onChange(of: client.generation) {
             router.following.reset()
             Task { await router.recommended.renew() }
@@ -172,13 +240,18 @@ struct RootView: View {
             await Updater.shared.peek()
         }
         .task(id: "\(client.generation)|\(client.session)") {
-            router.unread = await client.unreadNotices()
+            await router.countNotices()
             // 刚启动先让视频出来
             try? await Task.sleep(for: .seconds(3))
             Emoticons.shared.loadIfNeeded()
             try? await Task.sleep(for: .seconds(3))
             await Inbox.shared.refresh(minInterval: 60)
         }
+    }
+
+    private func dismissNotice() {
+        noticeSeen = true
+        withAnimation(.smooth(duration: 0.25)) { showsNotice = false }
     }
 
     @ViewBuilder private func destination(_ route: Route) -> some View {
